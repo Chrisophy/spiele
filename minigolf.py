@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 # Minigolf
 # IT('s) Possible 
-# 2026.11.08
-"""Minigolf: 18 Bahnen in 3D-Perspektive, Joystick + ein Schlag-Knopf, Münzen, freischaltbare Bälle, Speicherstand.
+# 2026.11.28
+"""Minigolf: 18 Bahnen in 3D-Perspektive, Joystick + ein Schlag-Knopf, Münzen, freischaltbare Bälle, Speicherstand,
+1–4 Spieler abwechselnd, Bestenliste. Voll mit der TV-Fernbedienung bedienbar (Auswahlrahmen im Menü, Zurück = Menü).
 Läuft komplett lokal (HTML5-Canvas, keine externen Dateien)."""
 
 EXT_ID = 'minigolf'
 EXT_NAME = 'Minigolf'
-EXT_DESCRIPTION = 'Arcade-Minigolf mit 18 Bahnen: Windmühlen, Wasser, Brücken, Tunnel, Gefälle, Eis und Sand. Joystick zielt, Knopf halten = Kraft, loslassen = Schlag.'
+EXT_DESCRIPTION = 'Arcade-Minigolf mit 18 Bahnen für 1–4 Spieler: Windmühlen, Wasser, Brücken, Tunnel, Gefälle, Eis und Sand. Joystick zielt, Knopf halten = Kraft, loslassen = Schlag. Mit Bestenliste.'
 EXT_LINKS = [('Minigolf spielen', 'index')]
 EXT_SETTINGS = []
 
@@ -57,10 +58,17 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .card{background:#fff;color:#2a2148;border:4px solid #120d26;border-radius:20px;padding:14px 22px;box-shadow:0 6px 0 #120d26;min-width:260px}
 .card .big{font-size:36px;font-weight:900;color:#e8452c}
 table.sc{border-collapse:collapse;margin:8px auto;font-size:12px}table.sc td{border:1px solid #2a2148;padding:2px 5px;min-width:24px}
+.foc{outline:5px solid #ffcf3a!important;outline-offset:3px;box-shadow:0 0 0 9px rgba(255,207,58,.35)!important}
+.btn.sel{background:#7fe08a}.btn.red{background:#ff7a6a}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid #120d26;vertical-align:-2px;margin-right:5px}
+.plrow{display:flex;gap:8px;align-items:center;justify-content:center}
+.pin{font:800 17px "Trebuchet MS",system-ui,sans-serif;padding:6px 10px;border:3px solid #120d26;border-radius:12px;width:200px;color:#2a2148}
+table.hs{border-collapse:collapse;margin:6px auto;font-size:15px;color:#2a2148}table.hs td,table.hs th{border-bottom:1px solid #d8d0f0;padding:4px 10px;text-align:left}
+.sw{max-width:100%;overflow:auto}
 @media (orientation:landscape) and (max-height:520px){#ov h1{font-size:26px}#joy,#pw{width:118px;height:118px}#knob{left:31px;top:31px}}
 </style></head><body>
 <div id="app">
- <div id="hud"><span class="chip" id="hh">Bahn <b>1</b>/18</span><span class="chip" id="hp">Par <b>3</b></span><span class="chip" id="hs">Schläge <b>0</b></span><span class="chip" id="ht">Gesamt <b>0</b></span><span class="chip" id="hc">🪙 <b>0</b></span><button id="bm">Menü</button></div>
+ <div id="hud"><span class="chip" id="hpl" style="display:none"></span><span class="chip" id="hh">Bahn <b>1</b>/18</span><span class="chip" id="hp">Par <b>3</b></span><span class="chip" id="hs">Schläge <b>0</b></span><span class="chip" id="ht">Gesamt <b>0</b></span><span class="chip" id="hc">🪙 <b>0</b></span><button id="bm">Menü</button></div>
  <div id="stage"><canvas id="cv"></canvas>
   <div id="joy"><div id="knob"></div></div>
   <div id="pw"><i></i><span>SCHLAG<br><small>halten</small></span></div>
@@ -167,7 +175,7 @@ function buildLevel(i){
  L=o;return o}
 /* ---------------- Physik ---------------- */
 const B={x:0,y:0,vx:0,vy:0,rot:0,sx:0,sy:0,lx:0,ly:0,sq:0,z:0,vis:1,sc:1};
-const G={state:'menu',t:0,time:0,strokes:0,aim:-Math.PI/2,charging:false,ct:0,pw:0,keys:{},mode:'round',hole:0,scores:[],coinsHole:0,tube:null,parts:[],trail:[],bounce:0};
+const G={state:'menu',t:0,time:0,strokes:0,aim:-Math.PI/2,charging:false,ct:0,pw:0,keys:{},mode:'round',hole:0,scores:[],coinsHole:0,tube:null,parts:[],trail:[],bounce:0,np:1,pi:0,sc:[[]],paused:null};
 let dyn=[];
 function dynSegs(t){dyn.length=0;
  for(const m of L.mills){const n=m.arms||2;for(let k=0;k<n;k++){const a=m.w*t+k*TAU/n,c=Math.cos(a),s=Math.sin(a);dyn.push({x1:m.x,y1:m.y,x2:m.x+c*m.len,y2:m.y+s*m.len,th:2.6,rot:1,om:m.w,px:m.x,py:m.y})}}
@@ -363,8 +371,8 @@ function buildItems(){
  it.push({k:B.y,f:()=>drawBallItem(c)});
  return it}
 function drawBallItem(c){
- if(B.vis<=0.01)return;const sk=SKINS[S_.skin]||SKINS[0],p=P(B.x,B.y,BR+B.z),r=BR*p[2]*B.sc,a=Math.max(0,B.vis);
- c.globalAlpha=a;if(B.z>-3)shadow(c,B.x,B.y,BR*B.sc,.28*a);
+ if(B.vis<=0.01)return;const sk=SKINS[plSkin(G.pi)]||SKINS[0],p=P(B.x,B.y,BR+B.z),r=BR*p[2]*B.sc,a=Math.max(0,B.vis);
+ c.globalAlpha=a;if(B.z>-3){shadow(c,B.x,B.y,BR*B.sc,.28*a);if(G.np>1){const g0=P(B.x,B.y,0);c.strokeStyle=PCOL[G.pi];c.lineWidth=3;c.beginPath();c.ellipse(g0[0],g0[1],BR*2*g0[2],BR*2*CAM.S*TILT,0,0,TAU);c.stroke()}}
  const sq=G.bounce*.18;c.save();c.translate(p[0],p[1]);c.scale(1+sq,1-sq);drawBall(c,0,0,r,sk,B.rot);c.restore();c.globalAlpha=1;
  const cl=G.club,age=cl?G.time-cl.t0:9;
  if(G.state==='aim'||age<.22){let d=null;if(age<.22)d=cl.d0*(1-Math.min(1,age/.09));else d=7+G.pw*28;
@@ -402,6 +410,12 @@ function render(){
 let S_={};
 try{S_=JSON.parse(localStorage.getItem('mg_save_v1')||'{}')||{}}catch(e){S_={}}
 S_.coins|=0;S_.owned=Array.isArray(S_.owned)?S_.owned:[0];if(!S_.owned.includes(0))S_.owned.push(0);S_.skin=S_.skin|0;S_.best=S_.best||{};S_.bestRound=S_.bestRound|0;if(S_.snd===undefined)S_.snd=true;S_.round=S_.round||null;
+S_.players=Math.min(4,Math.max(1,S_.players|0||1));S_.names=Array.isArray(S_.names)?S_.names.slice(0,4):[];while(S_.names.length<4)S_.names.push('');S_.hs=Array.isArray(S_.hs)?S_.hs.slice(0,10):[];
+if(S_.round&&!Array.isArray(S_.round.sc))S_.round={hole:S_.round.hole|0,pi:0,np:1,sc:[Array.isArray(S_.round.scores)?S_.round.scores:[]]};   // Speicherstand von früher (1 Spieler)
+const PCOL=['#e8452c','#3a8cff','#3ad06a','#ffcf3a'];
+const pname=i=>String(S_.names[i]||'').trim()||('Spieler '+(i+1));
+function plSkin(i){if(!i)return S_.skin;const c=[1,2,3,4,5,6,7,8,9,0].filter(x=>x!==S_.skin);return c[(i-1)%c.length]}
+const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
 function save(){try{localStorage.setItem('mg_save_v1',JSON.stringify(S_))}catch(e){}}
 /* ---------------- Sound ---------------- */
 let AC=null;
@@ -417,47 +431,109 @@ function snd(k,v){if(!S_.snd||G.sim)return;v=v||1;
   case'win':[523,659,784,1047,1319].forEach((f,i)=>tone(f,.3,'triangle',.3,0,i*.11));break;case'click':tone(660,.05,'square',.12);break;case'buy':[784,988,1319].forEach((f,i)=>tone(f,.2,'triangle',.3,0,i*.08));break;case'no':tone(160,.2,'sawtooth',.2,110);break}}
 /* ---------------- Oberfläche ---------------- */
 const ov=$('ov'),joy=$('joy'),knob=$('knob'),pwb=$('pw');
+const IN_MS=window.parent!==window;                      // als Gadget in MovieScout
 let toastEl=null,toastT=0;
 function toast(m){if(G.sim)return;if(!toastEl){toastEl=document.createElement('div');toastEl.style.cssText='position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#fff;color:#2a2148;border:3px solid #120d26;border-radius:16px;padding:6px 16px;font-weight:800;box-shadow:0 3px 0 #120d26;z-index:4;pointer-events:none;transition:opacity .3s;white-space:nowrap';$('stage').appendChild(toastEl)}
  toastEl.textContent=m;toastEl.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>{toastEl.style.opacity=0},2200)}
 const parSum=n=>HOLES.slice(0,n).reduce((s,h)=>s+h.par,0);
 const fmtD=d=>d===0?'±0':d>0?'+'+d:String(d);
-function hudUpd(){if(!L)return;const done=G.scores.length,tot=G.scores.reduce((s,v)=>s+v,0)-parSum(done);
+const sum=a=>(a||[]).reduce((s,v)=>s+v,0);
+const dotH=i=>'<span class="dot" style="background:'+PCOL[i]+'"></span>';
+function hudUpd(){if(!L)return;const mine=G.sc[G.pi]||[],tot=sum(mine)-parSum(mine.length),pl=$('hpl');
+ if(G.np>1){pl.style.display='';pl.innerHTML=dotH(G.pi)+'<b>'+esc(pname(G.pi))+'</b>'}else pl.style.display='none';
  $('hh').innerHTML='Bahn <b>'+(G.hole+1)+'</b>/18';$('hp').innerHTML='Par <b>'+L.d.par+'</b>';$('hs').innerHTML='Schläge <b>'+G.strokes+'</b>';
  $('ht').innerHTML='Gesamt <b>'+(G.mode==='round'?fmtD(tot):'–')+'</b>';$('hc').innerHTML='🪙 <b>'+S_.coins+'</b>'}
-function showOv(html){ov.innerHTML=html;ov.style.display='flex';joy.style.display=pwb.style.display='none';G.charging=false;G.pw=0}
-function hideOv(){ov.style.display='none';joy.style.display=pwb.style.display='block';pwb.style.display='flex'}
+/* Menüs: Auswahlrahmen für Fernbedienung/Tastatur (Pfeile bewegen, OK drückt), Maus und Touch wie gehabt */
+let focEl=null;
+const ovOn=()=>ov.style.display==='flex';
+const focList=()=>[...ov.querySelectorAll('[data-a],input')].filter(el=>el.offsetParent!==null&&!el.disabled);
+function setFoc(el){if(focEl)focEl.classList.remove('foc');focEl=el||null;if(focEl){focEl.classList.add('foc');try{focEl.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){}}}
+function ovNav(k){const l=focList();if(!l.length)return;if(!focEl||!l.includes(focEl)){setFoc(l[0]);return}
+ const a=focEl.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2,dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];let best=null,bs=1e9;
+ for(const el of l){if(el===focEl)continue;const b=el.getBoundingClientRect(),dx=b.left+b.width/2-ax,dy=b.top+b.height/2-ay,along=dx*dir[0]+dy*dir[1];if(along<=4)continue;
+  const side=Math.abs(dx*dir[1])+Math.abs(dy*dir[0]),sc=along+side*2.2;if(sc<bs){bs=sc;best=el}}
+ if(best){setFoc(best);snd('click')}}
+function ovOk(){if(!focEl||!ov.contains(focEl))return;if(focEl.tagName==='INPUT'){focEl.focus();return}focEl.click()}
+function showOv(html,view,def){ov.innerHTML=html;ov.dataset.v=view||'';ov.style.display='flex';joy.style.display=pwb.style.display='none';G.charging=false;G.pw=0;pwb.firstChild&&(pwb.firstChild.style.height='0');
+ focEl=null;const l=focList();setFoc((def&&ov.querySelector(def))||ov.querySelector('.btn.big')||l[0])}
+function hideOv(){ov.style.display='none';ov.dataset.v='';focEl=null;joy.style.display='block';pwb.style.display='flex'}
 const label=(st,par)=>st===1?'Hole-in-One!':st-par<=-3?'Albatros!':st-par===-2?'Eagle!':st-par===-1?'Birdie!':st===par?'Par':st-par===1?'Bogey':st-par===2?'Doppel-Bogey':'+'+(st-par);
-function menu(){G.state='menu';const r=S_.round;
- showOv('<h1>⛳ MINIGOLF</h1><p>Joystick: Richtung einstellen · Knopf halten: Kraft aufbauen · loslassen: Schlag.<br>Tastatur: ◀ ▶ drehen, ▲ aufs Loch zielen, Leertaste halten &amp; loslassen.</p><div class="row">'+
-  (r?'<button class="btn big alt" data-a="cont">▶ Weiter (Bahn '+(r.hole+1)+')</button>':'')+'<button class="btn big" data-a="new">Neue Runde</button></div><div class="row"><button class="btn" data-a="holes">Einzelne Bahn</button><button class="btn" data-a="skins">⚪ Bälle</button><button class="btn" data-a="snd">Ton: '+(S_.snd?'an':'aus')+'</button></div>'+
-  '<p>🪙 '+S_.coins+' Münzen · Beste Runde: '+(S_.bestRound?S_.bestRound+' Schläge ('+fmtD(S_.bestRound-parSum(18))+')':'–')+'</p>')}
-function holesMenu(){let h='<h2>Einzelne Bahn</h2><div class="grid">';HOLES.forEach((d,i)=>{const b=S_.best[i];h+='<div class="cell" data-a="hole" data-i="'+i+'"><b>'+(i+1)+'</b>'+d.n+'<br>Par '+d.par+' · '+(b?'Best '+b:'–')+'</div>'});
- showOv(h+'</div><button class="btn" data-a="menu">Zurück</button>')}
-function skinsMenu(){showOv('<h2>Bälle</h2><p>🪙 '+S_.coins+' Münzen – tippen zum Wählen oder Kaufen</p><div class="skins" id="sk"></div><button class="btn" data-a="menu">Zurück</button>');const w=$('sk');
+const PLAYING=['aim','roll','sink','drown','tube'];
+function menu(){if(PLAYING.includes(G.state))G.paused=G.state;if(G.state!=='menu')G.state='menu';const r=S_.round;
+ showOv('<h1>⛳ MINIGOLF</h1><p>Fernbedienung: ◀ ▶ zielen · ▲ aufs Loch · OK halten = Kraft, loslassen = Schlag · ▼ = Menü.<br>Touch: Joystick zielt, roten Knopf halten und loslassen.</p><div class="row">'+
+  (G.paused?'<button class="btn big alt" data-a="resume">▶ Weiterspielen</button>':'')+
+  (!G.paused&&r?'<button class="btn big alt" data-a="cont">▶ Weiter (Bahn '+(r.hole+1)+(r.np>1?' · '+esc(pname(r.pi)):'')+')</button>':'')+
+  '<button class="btn big" data-a="new">Neue Runde'+(S_.players>1?' ('+S_.players+' Spieler)':'')+'</button></div><div class="row">'+
+  '<button class="btn" data-a="players">👥 Spieler: '+S_.players+'</button><button class="btn" data-a="holes">Einzelne Bahn</button><button class="btn" data-a="skins">⚪ Bälle</button>'+
+  '<button class="btn" data-a="scores">🏆 Bestenliste</button><button class="btn" data-a="snd">Ton: '+(S_.snd?'an':'aus')+'</button></div>'+
+  (IN_MS?'<div class="row"><button class="btn red" data-a="quit">✖ Beenden</button></div>':'')+
+  '<p>🪙 '+S_.coins+' Münzen · Beste Runde: '+(S_.bestRound?S_.bestRound+' Schläge ('+fmtD(S_.bestRound-parSum(18))+')':'–')+'</p>','menu',G.paused?'[data-a=resume]':r?'[data-a=cont]':'[data-a=new]')}
+function playersMenu(def){let h='<h2>👥 Spieler</h2><p>Wie viele spielen mit? Ihr seid abwechselnd dran – jeder spielt die Bahn zu Ende, dann der Nächste. Die Fernbedienung wird einfach weitergegeben.</p><div class="row">';
+ for(let n=1;n<=4;n++)h+='<button class="btn'+(n===S_.players?' sel':'')+'" data-a="np" data-n="'+n+'">'+n+'</button>';
+ h+='</div>';for(let i=0;i<S_.players;i++)h+='<div class="plrow">'+dotH(i)+'<input class="pin" data-i="'+i+'" maxlength="14" placeholder="Spieler '+(i+1)+'" value="'+esc(S_.names[i])+'" aria-label="Name Spieler '+(i+1)+'"></div>';
+ showOv(h+'<p>Namen: auswählen, OK drücken und tippen. Sie erscheinen auch in der Bestenliste.</p><button class="btn" data-a="menu">Zurück</button>','sub',def||'[data-a=np].sel');
+ ov.querySelectorAll('input.pin').forEach(inp=>{inp.addEventListener('input',()=>{S_.names[+inp.dataset.i]=inp.value.slice(0,14);save()})})}
+function holesMenu(){let h='<h2>Einzelne Bahn</h2><div class="grid">';HOLES.forEach((d,i)=>{const b=S_.best[i];h+='<div class="cell" data-a="hole" data-i="'+i+'"><b>'+(i+1)+'</b>'+d.n+'<br>Par '+d.par+' · '+(b?'Rekord '+b:'–')+'</div>'});
+ showOv(h+'</div><button class="btn" data-a="menu">Zurück</button>','sub','.cell')}
+function skinsMenu(){showOv('<h2>Bälle</h2><p>🪙 '+S_.coins+' Münzen – wählen oder kaufen'+(S_.players>1?' (dein Ball gehört Spieler 1, die anderen bekommen eigene Farben)':'')+'</p><div class="skins" id="sk"></div><button class="btn" data-a="menu">Zurück</button>','sub');const w=$('sk');
  SKINS.forEach((s,i)=>{const d=document.createElement('div'),own=S_.owned.includes(i);d.className='skin'+(S_.skin===i?' sel':'');d.dataset.a='skin';d.dataset.i=i;const c=document.createElement('canvas');c.width=c.height=88;drawBall(c.getContext('2d'),44,44,34,s,.6);
-  d.appendChild(c);d.appendChild(document.createTextNode(s.n));d.appendChild(document.createElement('br'));d.appendChild(document.createTextNode(own?(S_.skin===i?'✔ aktiv':'frei'):'🪙 '+s.cost));if(!own&&S_.coins<s.cost)d.style.opacity=.55;w.appendChild(d)})}
-function startHole(i){G.hole=i;buildLevel(i);Object.assign(B,{x:L.tee[0],y:L.tee[1],vx:0,vy:0,rot:0,sx:L.tee[0],sy:L.tee[1],lx:L.tee[0],ly:L.tee[1],sq:0,z:0,vis:1,sc:1});
+  d.appendChild(c);d.appendChild(document.createTextNode(s.n));d.appendChild(document.createElement('br'));d.appendChild(document.createTextNode(own?(S_.skin===i?'✔ aktiv':'frei'):'🪙 '+s.cost));if(!own&&S_.coins<s.cost)d.style.opacity=.55;w.appendChild(d)});
+ setFoc(w.querySelector('.skin.sel')||w.firstChild)}
+function scoresMenu(){let h='<h2>🏆 Bestenliste</h2><div class="card">';
+ if(!S_.hs.length)h+='<p style="color:#2a2148">Noch keine Runde über alle 18 Bahnen gespielt.<br>Wer zuerst durchkommt, steht hier ganz oben!</p>';
+ else{h+='<table class="hs"><tr><th>#</th><th>Name</th><th>Schläge</th><th>Par</th><th>Datum</th></tr>';
+  S_.hs.forEach((e,i)=>{h+='<tr><td><b>'+(i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'.')+'</b></td><td>'+esc(e.n)+'</td><td><b>'+e.st+'</b></td><td>'+fmtD(e.st-parSum(18))+'</td><td>'+new Date(e.t).toLocaleDateString('de-DE')+'</td></tr>'});h+='</table>'}
+ showOv(h+'</div><p>Rekorde einzelner Bahnen stehen unter „Einzelne Bahn“.</p><button class="btn" data-a="menu">Zurück</button>','sub')}
+function startHole(i,pi){G.hole=i;G.pi=pi|0;G.paused=null;buildLevel(i);Object.assign(B,{x:L.tee[0],y:L.tee[1],vx:0,vy:0,rot:0,sx:L.tee[0],sy:L.tee[1],lx:L.tee[0],ly:L.tee[1],sq:0,z:0,vis:1,sc:1});
  G.strokes=0;G.coinsHole=0;G.state='aim';G.pw=0;G.charging=false;G.parts=[];G.trail=[];G.club=null;G.aim=Math.atan2(L.cup[1]-L.tee[1],L.cup[0]-L.tee[0]);fitCam();hideOv();hudUpd();
- toast('Bahn '+(i+1)+': '+L.d.n+' · Par '+L.d.par)}
-function startRound(cont){if(!cont||!S_.round){S_.round={hole:0,scores:[]};save()}G.mode='round';G.scores=S_.round.scores.slice();startHole(S_.round.hole)}
+ toast((G.np>1?pname(G.pi)+' · ':'')+'Bahn '+(i+1)+': '+L.d.n+' · Par '+L.d.par)}
+function startRound(cont){if(!cont||!S_.round){S_.round={hole:0,pi:0,np:S_.players,sc:Array.from({length:S_.players},()=>[])};save()}
+ G.mode='round';G.np=S_.round.np;G.sc=S_.round.sc.map(a=>a.slice());startHole(S_.round.hole,S_.round.pi)}
+function startSingle(i){G.mode='single';G.np=S_.players;G.sc=Array.from({length:G.np},()=>[]);startHole(i,0)}
 function finishHole(gaveUp){
  const st=Math.min(10,G.strokes),par=L.d.par,d=st-par;let earn=5+G.coinsHole*2+(st===1?40:d<=-3?30:d===-2?20:d===-1?10:d===0?5:d===1?2:0);if(gaveUp)earn=G.coinsHole*2;
  if(G.sim){G.state='done';G.result={st,gaveUp};return}
- G.state='card';S_.coins+=earn;if(!gaveUp&&(!S_.best[G.hole]||st<S_.best[G.hole]))S_.best[G.hole]=st;
- if(G.mode==='round'){G.scores.push(st);S_.round={hole:G.hole+1,scores:G.scores.slice()}}save();hudUpd();if(!gaveUp)snd('win');
- const last=G.mode==='round'&&G.hole>=17;
- showOv('<div class="card"><div class="big">'+(gaveUp?'Aufgegeben':label(st,par))+'</div><p style="color:#2a2148">'+L.d.n+'<br>Schläge: <b>'+st+'</b> · Par '+par+' ('+fmtD(d)+')</p><p style="color:#2a2148">🪙 +'+earn+(G.coinsHole?' (davon '+G.coinsHole+' eingesammelt)':'')+'</p>'+
-  (G.mode==='round'?'<p style="color:#2a2148">Gesamt: <b>'+fmtD(G.scores.reduce((s,v)=>s+v,0)-parSum(G.scores.length))+'</b> nach '+G.scores.length+' Bahnen</p>':'')+'</div><div class="row"><button class="btn big alt" data-a="next">'+(last?'Ergebnis':G.mode==='round'?'Nächste Bahn ▶':'Menü')+'</button></div>')}
-function roundEnd(){const tot=G.scores.reduce((s,v)=>s+v,0),pr=parSum(18),d=tot-pr,bonus=d<=-5?150:d<=0?80:d<=10?30:10;S_.coins+=bonus;const nb=!S_.bestRound||tot<S_.bestRound;if(nb)S_.bestRound=tot;S_.round=null;save();hudUpd();snd('win');
- let t='<table class="sc"><tr>';G.scores.forEach((s,i)=>{t+='<td>'+(i+1)+'</td>'+(i===8?'</tr><tr>':'')});t+='</tr><tr>';G.scores.forEach((s,i)=>{const dd=s-HOLES[i].par;t+='<td style="background:'+(dd<0?'#9be89b':dd===0?'#fff':'#ffb0a0')+'"><b>'+s+'</b></td>'+(i===8?'</tr><tr>':'')});t+='</tr></table>';
- showOv('<h1>🏆 Runde geschafft!</h1><div class="card"><div class="big">'+tot+' Schläge</div><p style="color:#2a2148">Par '+pr+' → <b>'+fmtD(d)+'</b>'+(nb?' · 🎉 neue Bestleistung!':'')+'</p>'+t+'<p style="color:#2a2148">🪙 Bonus +'+bonus+'</p></div><div class="row"><button class="btn big" data-a="new">Neue Runde</button><button class="btn" data-a="menu">Menü</button></div>')}
+ G.state='card';G.paused=null;S_.coins+=earn;if(!gaveUp&&(!S_.best[G.hole]||st<S_.best[G.hole]))S_.best[G.hole]=st;
+ const p=G.pi;if(G.mode==='round')G.sc[p].push(st);else G.sc[p]=[st];
+ const nxt=p+1<G.np?p+1:null;
+ if(G.mode==='round'){S_.round=nxt!==null?{hole:G.hole,pi:nxt,np:G.np,sc:G.sc.map(a=>a.slice())}:{hole:G.hole+1,pi:0,np:G.np,sc:G.sc.map(a=>a.slice())}}
+ save();hudUpd();if(!gaveUp)snd('win');
+ const last=G.mode==='round'&&G.hole>=17&&nxt===null;
+ let tab='';if(G.np>1&&nxt===null){tab='<table class="hs">';for(let i=0;i<G.np;i++){const s=G.mode==='round'?G.sc[i][G.sc[i].length-1]:G.sc[i][0];tab+='<tr><td>'+dotH(i)+esc(pname(i))+'</td><td><b>'+s+'</b></td><td>'+label(s,par)+'</td>'+(G.mode==='round'?'<td>Gesamt '+fmtD(sum(G.sc[i])-parSum(G.sc[i].length))+'</td>':'')+'</tr>'}tab+='</table>'}
+ const btn=nxt!==null?'<button class="btn big alt" data-a="turn">▶ '+esc(pname(nxt))+' ist dran</button>':
+  G.mode==='round'?'<button class="btn big alt" data-a="next">'+(last?'🏆 Ergebnis':'Nächste Bahn ▶')+'</button>':'<button class="btn big alt" data-a="again">Nochmal</button><button class="btn" data-a="menu">Menü</button>';
+ showOv('<div class="card">'+(G.np>1?'<p style="color:#2a2148">'+dotH(p)+'<b>'+esc(pname(p))+'</b></p>':'')+'<div class="big">'+(gaveUp?'Aufgegeben':label(st,par))+'</div><p style="color:#2a2148">'+L.d.n+'<br>Schläge: <b>'+st+'</b> · Par '+par+' ('+fmtD(d)+')</p><p style="color:#2a2148">🪙 +'+earn+(G.coinsHole?' (davon '+G.coinsHole+' eingesammelt)':'')+'</p>'+
+  (G.mode==='round'&&G.np===1?'<p style="color:#2a2148">Gesamt: <b>'+fmtD(sum(G.sc[0])-parSum(G.sc[0].length))+'</b> nach '+G.sc[0].length+' Bahnen</p>':'')+tab+'</div><div class="row">'+btn+'</div>','card')}
+function roundEnd(){const pr=parSum(18),res=G.sc.map((s,i)=>({i,st:sum(s)})).sort((a,b)=>a.st-b.st),best=res[0],d=best.st-pr,bonus=d<=-5?150:d<=0?80:d<=10?30:10;
+ S_.coins+=bonus;const nb=!S_.bestRound||best.st<S_.bestRound;if(nb)S_.bestRound=best.st;S_.round=null;
+ const now=Date.now(),mine=[];res.forEach(r=>{const e={n:pname(r.i),st:r.st,t:now+r.i,np:G.np};S_.hs.push(e);mine.push(e)});S_.hs.sort((a,b)=>a.st-b.st||a.t-b.t);S_.hs=S_.hs.slice(0,10);save();hudUpd();snd('win');
+ const ranks=mine.map(e=>S_.hs.indexOf(e)).filter(x=>x>=0);
+ let rk='<table class="hs">';res.forEach((r,k)=>{rk+='<tr><td><b>'+(k===0?'🥇':k===1?'🥈':k===2?'🥉':(k+1)+'.')+'</b></td><td>'+dotH(r.i)+esc(pname(r.i))+'</td><td><b>'+r.st+'</b> Schläge</td><td>'+fmtD(r.st-pr)+'</td></tr>'});rk+='</table>';
+ let t='<div class="sw"><table class="sc"><tr><td></td>';for(let h=0;h<18;h++)t+='<td>'+(h+1)+'</td>';t+='</tr>';
+ G.sc.forEach((sc,i)=>{t+='<tr><td>'+dotH(i)+'</td>';sc.forEach((s,h)=>{const dd=s-HOLES[h].par;t+='<td style="background:'+(dd<0?'#9be89b':dd===0?'#fff':'#ffb0a0')+'"><b>'+s+'</b></td>'});t+='</tr>'});t+='</table></div>';
+ showOv('<h1>🏆 '+(G.np>1?esc(pname(best.i))+' gewinnt!':'Runde geschafft!')+'</h1><div class="card">'+(G.np>1?rk:'<div class="big">'+best.st+' Schläge</div><p style="color:#2a2148">Par '+pr+' → <b>'+fmtD(d)+'</b></p>')+
+  (nb?'<p style="color:#2a2148">🎉 Neue beste Runde!</p>':'')+(ranks.length?'<p style="color:#2a2148">In der Bestenliste: Platz '+ranks.map(x=>x+1).join(', ')+'</p>':'')+t+'<p style="color:#2a2148">🪙 Bonus +'+bonus+'</p></div>'+
+  '<div class="row"><button class="btn big" data-a="new">Neue Runde</button><button class="btn" data-a="scores">🏆 Bestenliste</button><button class="btn" data-a="menu">Menü</button></div>','end')}
+function resume(){if(!G.paused)return;const s=G.paused;G.paused=null;hideOv();G.state=s;hudUpd()}
+/* Beenden: MovieScout schließt das Spiel; ältere Fassungen ohne diese Nachricht: ein Schritt zurück schließt es auch */
+function quit(){save();try{parent.postMessage({type:'ms-exit'},'*')}catch(e){}setTimeout(()=>{try{history.back()}catch(e){}},400)}
+/* Zurück (Fernbedienung, Esc): im Spiel ins Menü, in Untermenüs eine Ebene zurück, im Hauptmenü weiterspielen */
+function onBack(){if(G.charging){G.charging=false;G.pw=0;pwb.firstChild.style.height='0'}
+ if(!ovOn()){menu();return}const v=ov.dataset.v;if(v==='sub'||v==='end')menu();else if(v==='menu')resume()}
+if(IN_MS){try{parent.postMessage({type:'ms-backtrap',on:true},'*')}catch(e){}}   // MovieScout gibt die Zurück-Taste an das Spiel
+addEventListener('message',e=>{if(e.source===parent&&e.data&&e.data.type==='ms-back')onBack()});
 ov.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a;ac();snd('click');
- if(a==='new')startRound(false);else if(a==='cont')startRound(true);else if(a==='holes')holesMenu();else if(a==='skins')skinsMenu();else if(a==='menu')menu();
- else if(a==='snd'){S_.snd=!S_.snd;save();menu()}
- else if(a==='hole'){G.mode='single';G.scores=[];startHole(+t.dataset.i)}
- else if(a==='next'){if(G.mode==='round'){if(G.hole>=17)roundEnd();else startHole(G.hole+1)}else menu()}
- else if(a==='skin'){const i=+t.dataset.i,s=SKINS[i];if(S_.owned.includes(i)){S_.skin=i;save();skinsMenu()}else if(S_.coins>=s.cost){S_.coins-=s.cost;S_.owned.push(i);S_.skin=i;save();snd('buy');skinsMenu()}else snd('no')}});
+ if(a==='new')startRound(false);else if(a==='cont')startRound(true);else if(a==='resume')resume();else if(a==='holes')holesMenu();else if(a==='skins')skinsMenu();else if(a==='menu')menu();
+ else if(a==='players')playersMenu();else if(a==='scores')scoresMenu();else if(a==='quit')quit();
+ else if(a==='np'){S_.players=Math.min(4,Math.max(1,+t.dataset.n||1));save();playersMenu('[data-a=np][data-n="'+S_.players+'"]')}
+ else if(a==='snd'){S_.snd=!S_.snd;save();menu();setFoc(ov.querySelector('[data-a=snd]'))}
+ else if(a==='hole')startSingle(+t.dataset.i);
+ else if(a==='again')startSingle(G.hole);
+ else if(a==='turn')startHole(G.hole,G.pi+1);
+ else if(a==='next'){if(G.mode==='round'){if(G.hole>=17)roundEnd();else startHole(G.hole+1,0)}else menu()}
+ else if(a==='skin'){const i=+t.dataset.i,s=SKINS[i];if(S_.owned.includes(i)){S_.skin=i;save();skinsMenu()}else if(S_.coins>=s.cost){S_.coins-=s.cost;S_.owned.push(i);S_.skin=i;save();snd('buy');skinsMenu()}else snd('no');
+  setFoc(ov.querySelector('.skin[data-i="'+i+'"]'))}});
+ov.addEventListener('pointerover',e=>{const t=e.target.closest('[data-a],input');if(t&&e.pointerType==='mouse')setFoc(t)});
 $('bm').onclick=()=>{ac();menu()};
 /* ---------------- Eingabe ---------------- */
 let ptrSeen=false;addEventListener('pointerdown',()=>{ptrSeen=true},true);
@@ -471,30 +547,33 @@ function bindHold(el,down,move,up){let id=null,tid=null;
  const te=c=>e=>{if(ptrSeen||tid===null)return;for(const t of e.changedTouches)if(t.identifier===tid){tid=null;up(pt(t),c)}};el.addEventListener('touchend',te(false));el.addEventListener('touchcancel',te(true))}
 function joyMove(e){const r=joy.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),d=hyp(dx,dy),m=r.width*.3,k=d>m?m/d:1;knob.style.transform='translate('+dx*k+'px,'+dy*k+'px)';if(d>r.width*.1&&G.state==='aim')G.aim=Math.atan2(dy,dx)}
 bindHold(joy,e=>{ac();joyMove(e)},joyMove,()=>{knob.style.transform=''});
-function chargeStart(){if(G.state!=='aim'||ov.style.display!=='none'||G.charging)return;ac();G.charging=true;G.ct=0;G.pw=0}
+function chargeStart(){if(G.state!=='aim'||ovOn()||G.charging)return;ac();G.charging=true;G.ct=0;G.pw=0}
 function chargeEnd(){if(!G.charging)return;G.charging=false;const pw=G.pw;G.pw=0;pwb.firstChild.style.height='0';if(G.state!=='aim'||pw<.02)return;G.club={t0:G.time,d0:7+pw*28,a:G.aim};shoot(G.aim,pw)}
 bindHold(pwb,()=>chargeStart(),()=>{},(e,cancel)=>{if(cancel){G.charging=false;G.pw=0;pwb.firstChild.style.height='0'}else chargeEnd()});
-addEventListener('keydown',e=>{const k=e.key;
- if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','Enter'].includes(k)){e.preventDefault()}
- if(ov.style.display!=='none'){if(k==='Enter'||k===' '){const b=ov.querySelector('.btn.big')||ov.querySelector('.btn');if(b&&!e.repeat)b.click()}return}
+const BACK=['Escape','Backspace','GoBack','BrowserBack'];
+addEventListener('keydown',e=>{const k=e.key,ae=document.activeElement;
+ if(ae&&ae.tagName==='INPUT'){if(k==='Enter'||k==='ArrowUp'||k==='ArrowDown'||k==='Escape'){e.preventDefault();ae.blur();if(k==='ArrowUp'||k==='ArrowDown')ovNav(k)}return}   // Namen tippen
+ if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','Enter'].concat(BACK).includes(k)){e.preventDefault()}
+ if(ovOn()){if(k.startsWith('Arrow'))ovNav(k);else if((k==='Enter'||k===' ')&&!e.repeat)ovOk();else if(BACK.includes(k)&&!e.repeat)onBack();return}
+ if(BACK.includes(k)||k==='ArrowDown'){if(!e.repeat)onBack();return}          // ▼ = Menü (die Zurück-Taste schließt in MovieScout bis 2.48.3 das Gadget)
  if(k==='ArrowUp'&&G.state==='aim')G.aim=Math.atan2(L.cup[1]-B.y,L.cup[0]-B.x);
  if((k===' '||k==='Enter')&&!e.repeat)chargeStart();
- if(k==='Escape')menu();G.keys[k]=1});
+ G.keys[k]=1});
 addEventListener('keyup',e=>{delete G.keys[e.key];if(e.key===' '||e.key==='Enter')chargeEnd()});
 /* ---------------- Hauptschleife ---------------- */
 let last=0,acc=0;
 function frame(t){requestAnimationFrame(frame);const dt=Math.min(.05,(t-last)/1000||0);last=t;
  if(!L)return;
- if(G.state==='aim'&&ov.style.display==='none'){const kk=G.keys,sp=2.4*dt*(kk.Shift?.3:1);if(kk.ArrowLeft||kk.a)G.aim-=sp;if(kk.ArrowRight||kk.d)G.aim+=sp}
+ if(G.state==='aim'&&!ovOn()){const kk=G.keys,sp=2.4*dt*(kk.Shift?.3:1);if(kk.ArrowLeft||kk.a)G.aim-=sp;if(kk.ArrowRight||kk.d)G.aim+=sp}
  if(G.charging){G.ct+=dt;G.pw=.5-.5*Math.cos(G.ct*TAU/1.9);pwb.firstChild.style.height=(G.pw*100)+'%'}
  acc+=dt;while(acc>=DT){physics(DT);acc-=DT}
  render()}
 window.addEventListener('resize',()=>{fitCam()});
 new ResizeObserver(()=>fitCam()).observe($('stage'));
-window.MG={HOLES,SKINS,G,B,get L(){return L},get S(){return S_},startHole,physics,shoot,buildLevel,fitCam,render,menu,finishHole,startRound,zin,surface,
+window.MG={HOLES,SKINS,G,B,get L(){return L},get S(){return S_},startHole,physics,shoot,buildLevel,fitCam,render,menu,finishHole,startRound,startSingle,roundEnd,onBack,zin,surface,
  snap(){return{B:{...B},time:G.time,strokes:G.strokes,got:L.coins.map(c=>c.got),cg:G.coinsHole}},
  restore(s){Object.assign(B,s.B);G.time=s.time;G.strokes=s.strokes;L.coins.forEach((c,i)=>c.got=s.got[i]);G.coinsHole=s.cg;G.state='aim';G.charging=false;G.parts=[];G.trail=[]}};
-startHole(0);menu();requestAnimationFrame(frame);
+G.np=1;G.sc=[[]];startHole(0,0);G.state='menu';G.paused=null;menu();requestAnimationFrame(frame);
 })();
 </script></body></html>
 """
