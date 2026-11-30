@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # NES-Konsole
 # IT('s) Possible 
-# 2026.11.09
+# 2026.11.30
 """NES-Konsole: spielt NES-Spiele (.nes oder .zip) im Gerät - mit Fernbedienung, Tastatur, Gamepad und Touch-Tasten.
 
 Der Emulator ist „jsnes“ 2.1.0 (Apache-2.0, https://github.com/bfirsh/jsnes), unten in dieser Datei mitgeliefert. Spiele (ROMs) gehören nicht
@@ -16,17 +16,21 @@ Zurück oder Menü-Taste (≡) = Menü (Weiter, Stand speichern/laden, Start/Sel
 Tempo: im Menü einstellbar (100/90/83/75 %), je Spiel gemerkt - PAL-Spiele (50 Hz) laufen sonst zu schnell. „Zwei Tasten“: Richtung + OK/B gleichzeitig auch mit Fernbedienungen, die nur eine Taste auf einmal senden.
 Wer nur OK hat, stellt in den Einstellungen „OK-Taste“ auf „A und B“ oder nutzt im Menü „Start drücken“.
 Touch: Knöpfe auf dem Bildschirm. Controller am Fernseher funktionieren über ihre Tasten (A/B/Start/Select).
+Mitspieler: Im Menü „Handy-Controller (Mitspieler)“ zeigt zwei QR-Codes. Handy im selben WLAN, Code scannen, Handy quer halten: Das Handy ist Spieler 2 (oder Spieler 1).
+Braucht „Teilen im WLAN“ (oben in MovieScout einschalten) und MovieScout ab 2.38.0.
 """
 import base64
 import hashlib
 import io
 import json
+import threading
 import time
 import zipfile
 import zlib
 from pathlib import Path
 
 EXT_ID = 'nes'
+EXT_GUEST = True
 EXT_NAME = 'NES-Konsole'
 EXT_DESCRIPTION = 'NES-Spiele (.nes/.zip) abspielen - Fernbedienung, Gamepad und Touch. Eigene Spiele nötig (nicht enthalten).'
 EXT_LINKS = [('NES-Konsole', 'index')]
@@ -38,6 +42,64 @@ EXT_SETTINGS = [
 MAX_ROM = 8 * 1024 * 1024
 MAX_STATE = 6 * 1024 * 1024
 _api = None
+_PADS = {}
+_PL = threading.Lock()
+_PAD = r'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="ms-game"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>NES – Handy-Controller</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:#0d1017;color:#eef1f7;font:16px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#top{position:fixed;left:0;right:0;top:0;height:46px;display:flex;align-items:center;justify-content:center;gap:10px;z-index:3}
+#st{font-size:15px;color:#9aa3b5} #st.ok{color:#6fdc8c} #st.bad{color:#ff8a8a}
+.pl{border:2px solid #39425a;background:#161b26;color:#eef1f7;border-radius:10px;padding:6px 14px;font:inherit;font-weight:700}
+.pl.on{border-color:#e5484d;background:#2a1a1d}
+.b{position:absolute;touch-action:none;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;border-radius:50%;background:#1d2434;border:3px solid #39425a;color:#fff}
+.b.sq{border-radius:14px;font-size:15px} .b.d{background:#e5484d;border-color:#ff9aa0}
+#dp{position:absolute;left:3vw;bottom:5vh;width:min(42vw,62vh);height:min(42vw,62vh);border-radius:50%;background:#161b26;border:3px solid #39425a;touch-action:none}
+#dp i{position:absolute;color:#6b758c;font-style:normal;font-size:30px;line-height:1}
+#dp i.on{color:#fff}
+#fs{position:fixed;right:10px;top:8px;z-index:4;width:auto}
+#msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;background:#0d1017;z-index:9;font-size:18px}
+</style></head><body>
+<div id="top"><button class="pl" id="p1">Spieler 1</button><span id="st">verbinde …</span><button class="pl" id="p2">Spieler 2</button></div>
+<div id="dp"><i style="left:50%;top:8%;transform:translateX(-50%)" id="i_u">▲</i><i style="left:50%;bottom:8%;transform:translateX(-50%)" id="i_d">▼</i><i style="left:8%;top:50%;transform:translateY(-50%)" id="i_l">◀</i><i style="right:8%;top:50%;transform:translateY(-50%)" id="i_r">▶</i></div>
+<div class="b" data-k="B" style="right:calc(3vw + 24vh);bottom:9vh;width:22vh;height:22vh">B</div><div class="b" data-k="A" style="right:3vw;bottom:19vh;width:22vh;height:22vh">A</div><div class="b sq" data-k="SEL" style="left:calc(50% - 92px);bottom:6vh;width:84px;height:38px">Select</div><div class="b sq" data-k="STA" style="left:calc(50% + 8px);bottom:6vh;width:84px;height:38px">Start</div>
+<div id="msg"></div>
+<script>
+(function(){'use strict';
+const $=s=>document.querySelector(s),QS=new URLSearchParams(location.search),GTOK=QS.get('share')||QS.get('token')||'',GH=GTOK?{'X-Share':GTOK,'Content-Type':'application/json'}:{'Content-Type':'application/json'};
+const BIT={A:0,B:1,SEL:2,STA:3,U:4,D:5,L:6,R:7};
+let P=parseInt(QS.get('p')||localStorage.getItem('pad_p')||'2',10);if(P!==1)P=2;let mask=0,last=-1,busy=false,okT=0,pend=false;
+function setP(n){P=n;try{localStorage.setItem('pad_p',String(n))}catch(e){}$('#p1').classList.toggle('on',n===1);$('#p2').classList.toggle('on',n===2);send(true)}
+$('#p1').onclick=()=>setP(1);$('#p2').onclick=()=>setP(2);
+async function send(force){if(busy){pend=true;return}if(!force&&mask===last&&performance.now()-okT<450)return;busy=true;const m=mask;
+  try{const r=await fetch('padset',{method:'POST',headers:GH,body:JSON.stringify({p:P,m})});if(r.status===401||r.status===403){bad('Kein Zugriff: Handy braucht das Teilen-Passwort (Adresse neu scannen).');return}
+    const d=await r.json();if(d&&d.ok){last=m;okT=performance.now();$('#st').textContent='Spieler '+P+' · verbunden';$('#st').className='ok'}else bad((d&&d.error)||'Fehler')}
+  catch(e){$('#st').textContent='keine Verbindung …';$('#st').className='bad'}
+  busy=false;if(pend){pend=false;send(false)}}
+function bad(t){$('#st').textContent=t;$('#st').className='bad';busy=false}
+function set(id,on){const b=BIT[id];if(b===undefined)return;const n=on?(mask|(1<<b)):(mask&~(1<<b));if(n===mask)return;mask=n;if(on&&navigator.vibrate)try{navigator.vibrate(12)}catch(e){}send(false)}
+document.querySelectorAll('.b').forEach(el=>{const id=el.dataset.k;const dn=e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(x){}el.classList.add('d');set(id,true)},up=e=>{e.preventDefault();el.classList.remove('d');set(id,false)};
+  el.addEventListener('pointerdown',dn);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('lostpointercapture',up)});
+/* Steuerkreuz als eine Fläche: Richtung aus der Fingerlage, auch schräg, und der Finger darf weiterrutschen */
+const dp=$('#dp');let dpid=-1;
+function dir(e){const r=dp.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5,t=.12;
+  const st={U:y<-t,D:y>t,L:x<-t,R:x>t};if(Math.abs(x)>Math.abs(y)*2.2){st.U=st.D=false}else if(Math.abs(y)>Math.abs(x)*2.2){st.L=st.R=false}
+  for(const k in st){set(k,st[k]);const i=$('#i_'+k.toLowerCase());if(i)i.classList.toggle('on',st[k])}}
+function dpOff(){for(const k of ['U','D','L','R']){set(k,false);const i=$('#i_'+k.toLowerCase());if(i)i.classList.remove('on')}}
+dp.addEventListener('pointerdown',e=>{e.preventDefault();dpid=e.pointerId;try{dp.setPointerCapture(dpid)}catch(x){}dir(e)});
+dp.addEventListener('pointermove',e=>{if(e.pointerId===dpid){e.preventDefault();dir(e)}});
+const dpEnd=e=>{if(e.pointerId===dpid){dpid=-1;dpOff()}};dp.addEventListener('pointerup',dpEnd);dp.addEventListener('pointercancel',dpEnd);
+function release(){mask=0;dpOff();document.querySelectorAll('.b.d').forEach(x=>x.classList.remove('d'));send(true)}
+addEventListener('blur',release);addEventListener('pagehide',release);document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});
+document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+setInterval(()=>send(false),400);setP(P);
+try{if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
+function orient(){const m=$('#msg');if(innerHeight>innerWidth*1.05){m.style.display='flex';m.textContent='Bitte das Handy quer halten.'}else m.style.display='none'}
+addEventListener('resize',orient);orient();
+window.__pad={get mask(){return mask},set};
+})();
+</script></body></html>
+'''
 
 # --- Oberfläche (HTML/JS) ---
 _PAGE = r'''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NES-Konsole</title>
@@ -59,6 +121,7 @@ h1{margin:0 0 2px;font-size:26px} .sub{color:var(--mut);font-size:15px;margin-bo
 #menu{position:fixed;inset:0;background:rgba(5,8,14,.82);display:none;align-items:center;justify-content:center;z-index:5}
 #menu .box{background:var(--pn);border:1px solid var(--ln);border-radius:16px;padding:16px;min-width:min(380px,88vw)}
 #menu h2{margin:0 0 10px;font-size:20px} #menu .it{justify-content:center}
+#pair{position:fixed;inset:0;background:rgba(5,8,14,.94);display:none;align-items:center;justify-content:center;z-index:6;text-align:center}#pair .box{padding:10px 20px;max-width:96vw}#pair h2{margin:0 0 8px;font-size:22px}#pq{display:flex;gap:28px;justify-content:center;flex-wrap:wrap}#pq .c{background:#161b26;border:1px solid var(--ln);border-radius:14px;padding:12px}#pq .c b{display:block;margin-bottom:6px}#pq .c small{display:block;color:var(--mut);font-size:12px;margin-top:6px;word-break:break-all;max-width:230px}#ps{margin:10px 0 4px;font-size:18px}#ph{color:var(--mut);font-size:14px}
 #tc{position:fixed;inset:0;pointer-events:none;display:none;z-index:3}
 .tb{position:absolute;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:20px}
 #hud{position:fixed;left:8px;top:8px;z-index:4;display:none;background:rgba(0,0,0,.72);color:#9aa3b5;border-radius:10px;padding:6px 10px;font:14px/1.3 ui-monospace,Menlo,monospace;pointer-events:none}#hud b{color:#555;font-weight:400;margin-right:6px}#hud b.on{color:#6ee7a0;font-weight:700}#hud i{font-style:normal;color:#e8c96a;display:block;margin-top:2px}
@@ -71,9 +134,51 @@ h1{margin:0 0 2px;font-size:26px} .sub{color:var(--mut);font-size:15px;margin-bo
 <div class="tb" id="b_b" style="right:96px;bottom:48px;width:68px;height:68px">B</div><div class="tb" id="b_a" style="right:18px;bottom:96px;width:68px;height:68px">A</div>
 <div class="tb sq" id="b_sel" style="left:calc(50% - 90px);bottom:14px;width:80px;height:34px">Select</div><div class="tb sq" id="b_sta" style="left:calc(50% + 10px);bottom:14px;width:80px;height:34px">Start</div><div class="tb sq" id="b_m" style="right:14px;top:12px;width:70px;height:34px">Menü</div></div>
 <div id="hud"></div>
+<div id="pair"><div class="box"><h2>📱 Handy als Controller</h2><div id="pq"></div><div id="ps"></div><div id="ph"></div></div></div>
 <div id="menu"><div class="box"><h2 id="mt">Menü</h2><div id="mi"></div></div></div></div>
 <script>window.__errs=[];addEventListener('error',function(e){window.__errs.push(String(e.message||'Fehler').slice(0,70)+' @'+(e.lineno||'?')+':'+(e.colno||'?'));});addEventListener('unhandledrejection',function(e){window.__errs.push('Zusage: '+String(e.reason&&e.reason.message||e.reason).slice(0,70))});</script>
 <script>/*JSNES*/</script>
+<script>function qrMatrix(text){
+  const data=Array.from(new TextEncoder().encode(text));
+  const CAP=[0,19,34,55,80,108,136],ECN=[0,7,10,15,20,26,18],BLK=[0,1,1,1,1,1,2],AL=[0,0,18,22,26,30,34];
+  let v=1;while(v<=6&&data.length>CAP[v]-2)v++;if(v>6)return null;
+  const bits=[];const put=(x,n)=>{for(let i=n-1;i>=0;i--)bits.push((x>>i)&1)};
+  put(4,4);put(data.length,8);data.forEach(b=>put(b,8));const total=CAP[v]*8;
+  for(let i=0;i<4&&bits.length<total;i++)bits.push(0);while(bits.length%8)bits.push(0);
+  for(let p=0;bits.length<total;p^=1)put(p?0x11:0xEC,8);
+  const cw=[];for(let i=0;i<bits.length;i+=8){let b=0;for(let j=0;j<8;j++)b=(b<<1)|bits[i+j];cw.push(b)}
+  const EXP=new Array(512),LOG=new Array(256);for(let i=0,x=1;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11d}for(let i=255;i<512;i++)EXP[i]=EXP[i-255];
+  const mul=(a,b)=>a&&b?EXP[LOG[a]+LOG[b]]:0;
+  const gen=n=>{let g=[1];for(let i=0;i<n;i++){const h=new Array(g.length+1).fill(0);for(let j=0;j<g.length;j++){h[j]^=g[j];h[j+1]^=mul(g[j],EXP[i])}g=h}return g};
+  const rs=(d,n)=>{const g=gen(n),r=new Array(n).fill(0);for(const b of d){const f=b^r[0];r.shift();r.push(0);for(let i=0;i<n;i++)r[i]^=mul(g[i+1],f)}return r};
+  const nb=BLK[v],per=CAP[v]/nb,blocks=[],ecs=[];
+  for(let i=0;i<nb;i++){const d=cw.slice(i*per,(i+1)*per);blocks.push(d);ecs.push(rs(d,ECN[v]))}
+  const out=[];for(let i=0;i<per;i++)blocks.forEach(b=>out.push(b[i]));for(let i=0;i<ECN[v];i++)ecs.forEach(e=>out.push(e[i]));
+  const n=17+4*v,M=[],F=[];for(let i=0;i<n;i++){M.push(new Array(n).fill(0));F.push(new Array(n).fill(0))}
+  const setF=(r,c,val)=>{if(r<0||c<0||r>=n||c>=n)return;M[r][c]=val;F[r][c]=1};
+  const finder=(r,c)=>{for(let i=-1;i<=7;i++)for(let j=-1;j<=7;j++){const on=i>=0&&i<=6&&j>=0&&j<=6&&(i===0||i===6||j===0||j===6||(i>=2&&i<=4&&j>=2&&j<=4));setF(r+i,c+j,on?1:0)}};
+  finder(0,0);finder(0,n-7);finder(n-7,0);
+  for(let i=8;i<n-8;i++){setF(6,i,i%2?0:1);setF(i,6,i%2?0:1)}
+  if(v>1){const a=AL[v];for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)setF(a+i,a+j,(Math.max(Math.abs(i),Math.abs(j))!==1)?1:0)}
+  setF(n-8,8,1);for(let i=0;i<9;i++){if(!F[8][i])setF(8,i,0);if(!F[i][8])setF(i,8,0)}for(let i=0;i<8;i++){if(!F[8][n-1-i])setF(8,n-1-i,0);if(!F[n-1-i][8])setF(n-1-i,8,0)}
+  const dbits=[];out.forEach(b=>put2(b));function put2(b){for(let i=7;i>=0;i--)dbits.push((b>>i)&1)}
+  const MASKS=[(r,c)=>(r+c)%2===0,(r,c)=>r%2===0,(r,c)=>c%3===0,(r,c)=>(r+c)%3===0,(r,c)=>(((r/2)|0)+((c/3)|0))%2===0,(r,c)=>(r*c)%2+(r*c)%3===0,(r,c)=>((r*c)%2+(r*c)%3)%2===0,(r,c)=>(((r+c)%2)+(r*c)%3)%2===0];
+  const place=m=>{const R=M.map(x=>x.slice());let k=0,up=true;for(let c=n-1;c>0;c-=2){if(c===6)c=5;for(let t=0;t<n;t++){const r=up?n-1-t:t;for(let d=0;d<2;d++){const cc=c-d;if(F[r][cc])continue;let bit=k<dbits.length?dbits[k]:0;k++;if(MASKS[m](r,cc))bit^=1;R[r][cc]=bit}}up=!up}return R};
+  const fmt=(m)=>{let d=(1<<3|m)<<10,g=0x537;for(let i=14;i>=10;i--)if((d>>i)&1)d^=g<<(i-10);return(((1<<3|m)<<10)|d)^0x5412};
+  const withFmt=(R,m)=>{const f=fmt(m),bit=i=>(f>>i)&1;
+    for(let i=0;i<=5;i++)R[i][8]=bit(i);R[7][8]=bit(6);R[8][8]=bit(7);R[8][7]=bit(8);for(let i=9;i<15;i++)R[8][14-i]=bit(i);
+    for(let i=0;i<8;i++)R[8][n-1-i]=bit(i);for(let i=8;i<15;i++)R[n-15+i][8]=bit(i);R[n-8][8]=1;return R};
+  const pen=R=>{let p=0;for(let r=0;r<n;r++){let run=1;for(let c=1;c<n;c++){if(R[r][c]===R[r][c-1])run++;else{if(run>=5)p+=run-2;run=1}}if(run>=5)p+=run-2}
+    for(let c=0;c<n;c++){let run=1;for(let r=1;r<n;r++){if(R[r][c]===R[r-1][c])run++;else{if(run>=5)p+=run-2;run=1}}if(run>=5)p+=run-2}
+    for(let r=0;r<n-1;r++)for(let c=0;c<n-1;c++){const s=R[r][c]+R[r][c+1]+R[r+1][c]+R[r+1][c+1];if(s===0||s===4)p+=3}
+    const P1=[1,0,1,1,1,0,1,0,0,0,0],P2=[0,0,0,0,1,0,1,1,1,0,1];
+    for(let r=0;r<n;r++)for(let c=0;c<=n-11;c++){let a=true,b=true,a2=true,b2=true;for(let k=0;k<11;k++){if(R[r][c+k]!==P1[k])a=false;if(R[r][c+k]!==P2[k])b=false;if(R[c+k][r]!==P1[k])a2=false;if(R[c+k][r]!==P2[k])b2=false}if(a||b)p+=40;if(a2||b2)p+=40}
+    let dk=0;R.forEach(x=>x.forEach(y=>dk+=y));p+=Math.floor(Math.abs(dk*100/(n*n)-50)/5)*10;return p};
+  let best=null,bp=1e9;for(let m=0;m<8;m++){const R=withFmt(place(m),m),pp=pen(R);if(pp<bp){bp=pp;best=R}}return best}
+function qrSvg(text,px){const m=qrMatrix(text);if(!m)return '';const n=m.length,q=4,s=n+2*q;px=Math.max(1,Math.floor((px||200)/s))*s;let d='';
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])d+='M'+(c+q)+' '+(r+q)+'h1v1h-1z';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+s+' '+s+'" width="'+px+'" height="'+px+'" shape-rendering="crispEdges"><rect width="'+s+'" height="'+s+'" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>'}
+</script>
 <script>
 (function(){'use strict';
 const $=s=>document.querySelector(s),QS=new URLSearchParams(location.search),GTOK=QS.get('share')||QS.get('token')||'',GH=GTOK?{'X-Share':GTOK}:{};
@@ -135,7 +240,25 @@ function back2list(){stopRun();menuHide();mode='browse';$('#game').style.display
 let trap=0;
 function pushTrap(){if(trap)return;try{history.pushState({nes:1},'');trap=1}catch(e){}}
 addEventListener('popstate',()=>{if(!trap)return;trap=0;
-  if(mode==='game')menuShow();else if(mode==='menu')closeGame();else if(mode==='browse')up()});
+  if(mode==='game')menuShow();else if(mode==='pair')pairHide();else if(mode==='menu')closeGame();else if(mode==='browse')up()});
+const rmk=[0,0,0];let rmkN=null;
+function applyRemote(a,b){if(rmkN!==nes){rmkN=nes;rmk[1]=rmk[2]=0}[a,b].forEach((m,i)=>{const p=i+1,ch=m^rmk[p];if(!ch)return;rmk[p]=m;for(let k=0;k<8;k++)if((ch>>k)&1){if((m>>k)&1)nes.buttonDown(p,k);else nes.buttonUp(p,k)}})}
+
+/* ---------- Handy als Controller (Mitspieler) ----------  Handys öffnen eine Seite dieses Gadgets (über „Teilen im WLAN“) und melden ihre Tasten; dieses Gerät fragt sie ab. */
+let pads={1:0,2:0,on:[]},padBusy=false,padT=0;
+function padPoll(){if(padBusy)return;padBusy=true;fetch('pads',{headers:GH}).then(r=>r.json()).then(d=>{pads=d;if(nes&&(mode==='game'||mode==='menu'||mode==='pair'))applyRemote(d[1]|0,d[2]|0);if(mode==='pair')pairStatus()}).catch(()=>{}).then(()=>{padBusy=false})}
+function padLoop(){padPoll();setTimeout(padLoop,(pads.on&&pads.on.length)||mode==='pair'?40:500)}padLoop();
+function pairStatus(){const on=pads.on||[];$('#ps').innerHTML=[1,2].map(n=>'Spieler '+n+': '+(on.includes(n)?'<b style="color:#6fdc8c">verbunden ✓</b>':'<span style="color:#8b94a7">wartet …</span>')).join(' &nbsp;·&nbsp; ')}
+async function pairShow(){mode='pair';$('#menu').style.display='none';$('#pair').style.display='flex';$('#pq').textContent='';$('#ph').textContent='';pairStatus();
+  let base='',pw='',why='';
+  try{const l=await J('/api/lan'),sh=await J('/api/share/status');
+    if(l&&l.ip&&l.port&&sh.role==='host'){base='http://'+l.ip+':'+l.port+'/api/x/nes/pad';if(sh.enabled&&sh.password)pw=sh.password;else why='share'}else why='lan'}catch(e){why='lan'}
+  if(why==='share'){$('#ph').textContent='Zuerst oben in MovieScout „Teilen im WLAN“ einschalten und ein Passwort vergeben. Danach diese Seite noch einmal öffnen.';return}
+  if(why){$('#ph').textContent='Die Adresse dieses Geräts ist nicht zu ermitteln. Läuft MovieScout direkt auf diesem Gerät und ist es im WLAN?';return}
+  const card=(n,t)=>{const u=base+'?share='+encodeURIComponent(pw)+'&p='+n,c=document.createElement('div');c.className='c';c.innerHTML='<b>'+t+'</b>'+qrSvg(u,200)+'<small>'+base+'?p='+n+'</small>';return c};
+  $('#pq').append(card(2,'Spieler 2'),card(1,'Spieler 1 (Handy statt Fernbedienung)'));
+  $('#ph').textContent='Handy im selben WLAN, Kamera auf den Code richten, Link öffnen, Handy quer halten. Zurück oder OK schließt dieses Fenster.'}
+function pairHide(){$('#pair').style.display='none';mode='menu';$('#menu').style.display='flex';menuPaint()}
 /* ---------- Tempo ----------  (PAL-Spiele laufen mit 50 statt 60 Bildern: auf 60 Hz sind sie ein Fünftel zu schnell, die Musik fällt auf) */
 const SPEEDS=[1,.9,.83,.75];
 function applySpeed(){try{nes.setFramerate(60*speed)}catch(e){}}
@@ -176,6 +299,7 @@ const isMenuKey=e=>e.key==='Home'||e.key==='BrowserHome'||e.key==='ContextMenu'|
 const isBack=e=>e.key==='Escape'||e.key==='Backspace'||e.key==='GoBack'||e.key==='BrowserBack'||e.keyCode===4;
 addEventListener('blur',()=>{release()});document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});document.addEventListener('focusout',e=>{if(!e.relatedTarget&&mode==='game')setTimeout(()=>{if(!document.hasFocus())release()},50)});
 addEventListener('keydown',e=>{
+  if(mode==='pair'){e.preventDefault();pairHide();return}
   if(mode==='browse'){const n=(cur.list||[]).length;
     if(e.key==='ArrowDown'){e.preventDefault();if(n){sel=(sel+1)%n;paint()}}else if(e.key==='ArrowUp'){e.preventDefault();if(n){sel=(sel+n-1)%n;paint()}}
     else if(e.key==='Enter'||e.key==='Select'||e.keyCode===23||e.keyCode===66){e.preventDefault();if(cur.list&&cur.list[sel])open(cur.list[sel])}
@@ -211,6 +335,7 @@ function menuShow(){if(!nes)return;autosave();release();paused=true;mode='menu';
   const act=(f)=>async()=>{const r=await f();menuHide(r)};
   mitems=[{t:'▶ Weiter',go:()=>menuHide()},{t:'💾 Stand speichern',go:act(saveState)},{t:'📂 Stand laden',go:act(loadState)},
     {t:'Start drücken',go:()=>{menuHide();press('STA',true);setTimeout(()=>press('STA',false),120)}},{t:'Select drücken',go:()=>{menuHide();press('SEL',true);setTimeout(()=>press('SEL',false),120)}},
+    {t:'📱 Handy-Controller (Mitspieler)',go:()=>pairShow()},
     {t:'',tempoItem:1,go:()=>{cycleSpeed();tempoLabel();menuPaint()}},
     {t:'',comboItem:1,go:()=>{combo=!combo;try{localStorage.setItem('nes_combo',combo?'1':'0')}catch(e){}if(!combo)releaseLatch();tempoLabel();menuPaint()}},
     {t:'↩ Zurück zur Liste',go:()=>back2list()}];
@@ -1326,6 +1451,12 @@ def _rom_bytes(path):
     return data
 
 
+def _gast(req):
+    h = req.headers or {}
+    return bool(h.get('x-share') or h.get('x-token') or 'ms_share=' in str(h.get('cookie') or ''))
+
+
+
 def _id(path):
     return hashlib.sha1(str(path).encode('utf-8')).hexdigest()[:20]
 
@@ -1341,6 +1472,8 @@ def register(api):
         return {'ok': str(api.get('ok') or 'A'), 'roms': str(roms_dir), 'gamepad': bool(api.get('gamepad'))}
 
     def browse(req):
+        if _gast(req):
+            return _err('Das darf nur der Besitzer dieses Geräts.', 403)
         path = str(req.query.get('path') or '')
         try:
             from engine import medialib as ML
@@ -1363,6 +1496,8 @@ def register(api):
         return {'path': d['path'], 'parent': d.get('parent', ''), 'entries': ent}
 
     def rom(req):
+        if _gast(req):
+            return _err('Das darf nur der Besitzer dieses Geräts.', 403)
         path = str(req.query.get('path') or '')
         try:
             data = _rom_bytes(path)
@@ -1373,6 +1508,8 @@ def register(api):
         return data
 
     def upload(req):
+        if _gast(req):
+            return _err('Das darf nur der Besitzer dieses Geräts.', 403)
         if req.method != 'POST':
             return _err('Nur per POST', 405)
         name = ''.join(c for c in Path(str(req.query.get('name') or 'spiel.nes')).name if c.isalnum() or c in ' ._-()')[:80] or 'spiel.nes'
@@ -1392,6 +1529,8 @@ def register(api):
         return {'ok': True, 'path': str(target)}
 
     def state(req):
+        if _gast(req):
+            return _err('Das darf nur der Besitzer dieses Geräts.', 403)
         path = str(req.query.get('path') or '')
         if not path:
             return _err('Spiel fehlt.')
@@ -1409,6 +1548,31 @@ def register(api):
             return {}
         return json.loads(f.read_text('utf-8'))
 
+    def padset(req):
+        if req.method != 'POST':
+            return _err('Nur per POST', 405)
+        try:
+            j = json.loads((req.body or b'{}').decode('utf-8'))
+            p = int(j.get('p'))
+            m = int(j.get('m')) & 0xFFF
+        except (ValueError, TypeError):
+            return _err('Ungültig.')
+        if p not in (1, 2):
+            return _err('Spieler 1 oder 2.')
+        with _PL:
+            _PADS[p] = (m, time.time())
+        return {'ok': True}
+
+    def pads(req):
+        now = time.time()
+        out = {'1': 0, '2': 0, 'on': []}
+        with _PL:
+            for p, (m, t) in _PADS.items():
+                if now - t < 2.0:
+                    out[str(p)] = m
+                    out['on'].append(p)
+        return out
+
     def widget():
         n = len(list(roms_dir.glob('*.nes'))) + len(list(roms_dir.glob('*.zip')))
         z = api.get('zuletzt') or []
@@ -1416,6 +1580,7 @@ def register(api):
                 'sub': ('Zuletzt: %s' % Path(z[0]).stem[:40]) if z else ('%d Spiele hochgeladen' % n if n else 'Spiele auswählen und loslegen')}
 
     api.route('index', lambda req: page)
-    for name, fn in (('config', config), ('browse', browse), ('rom', rom), ('upload', upload), ('state', state)):
+    api.route('pad', lambda req: _PAD)
+    for name, fn in (('config', config), ('browse', browse), ('rom', rom), ('upload', upload), ('state', state), ('padset', padset), ('pads', pads)):
         api.route(name, fn)
     api.widget('NES-Konsole', widget, ttl=30, icon='🎮')
