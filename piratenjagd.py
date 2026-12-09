@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Piraten Jagd
 # IT('s) Possible 
-# 2026.11.08
+# 2026.12.09
 """Piraten Jagd: Schiffe-Arena für bis zu 4 Spieler im Haus - jeder an seinem Gerät (Fernseher, Handy, Tablet) oder gegen Bots.
 
 Öffnen: Erweiterungsliste -> Piraten Jagd -> „Piraten Jagd öffnen“ (auf dem Gerät, auf dem die Engine läuft). Mitspieler in anderen
@@ -519,7 +519,10 @@ function sheet(){return ['bj','nm','bgo','bbot','bbw','bar','bn','bq','bx'].map(
 function focusBtn(){const L=sheet();btn=Math.max(0,Math.min(btn,L.length-1));L.forEach((b,i)=>b.classList.toggle('f',i===btn))}
 const playing=()=>me&&st&&(st.status==='laeuft'||st.status==='start');
 function fireNow(){fire=true;setTimeout(()=>{fire=false},120)}
+const EMB=window.parent!==window;
+window.msBack=function(){if(me){leave();return true}return false};
 document.addEventListener('keydown',e=>{const k=e.key,inp=document.activeElement.tagName==='INPUT';
+  if(EMB&&!inp&&(k==='Escape'||k==='Backspace'||k==='GoBack'||k==='BrowserBack'||e.keyCode===4)){e.preventDefault();if(!window.msBack())window.msClose();return}
   if(playing()){
     if(k==='ArrowLeft'||k==='a'||k==='A'){e.preventDefault();keyL=1}
     else if(k==='ArrowRight'||k==='d'||k==='D'){e.preventDefault();keyR=1}
@@ -626,6 +629,7 @@ async function poll(){let wait=me?33:150;
 (function frame(){draw();requestAnimationFrame(frame)})();
 window.PJ={state:()=>({me,st}),steer:(v)=>{keyL=v<0?1:0;keyR=v>0?1:0}};
 poll();
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
 </script></body></html>"""
 
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Jump & Run
 # IT('s) Possible 
-# 2026.11.08
+# 2026.12.09
 """MovieScout Platformer: 20 Level, Gegner, Münzen und Fernbedienungssteuerung."""
 
 EXT_ID = 'jump_n_run'
@@ -478,7 +478,7 @@ function showMsg(title,html,buttonText='Nochmal spielen (OK)'){
 
 function showPause(){
   const m=document.getElementById('msg');
-  m.innerHTML='<div><h1>⏸ PAUSE</h1><p>OK oder Schuss = Weiter</p><button class="btn" onclick="resumeGame()">Weiter</button></div>';
+  m.innerHTML='<div><h1>⏸ PAUSE</h1><p>'+(window.parent!==window?'OK = weiter · Zurück = Beenden':'OK oder Schuss = Weiter')+'</p><button class="btn" onclick="resumeGame()">Weiter</button></div>';
   m.classList.add('on');
 }
 
@@ -594,7 +594,17 @@ function loop(){
   requestAnimationFrame(loop);
 }
 
+const EMB=window.parent!==window;
+function zurueck(){
+  if(gameState==='play'){gameState='paused';showPause();return true}
+  return false}
+window.msBack=zurueck;
 function act(k){
+  if(k==='zurueck'){
+    if(!EMB){act('pause');return}
+    if(!zurueck())window.msClose();
+    return;
+  }
   if(k==='pause'){
     if(gameState==='play'){
       gameState='paused';
@@ -646,17 +656,17 @@ const KEYS={
   Enter:'fire',
   ' ':'fire',
   Select:'fire',
-  Escape:'pause',
-  Backspace:'pause',
-  GoBack:'pause',
-  BrowserBack:'pause',
+  Escape:'zurueck',
+  Backspace:'zurueck',
+  GoBack:'zurueck',
+  BrowserBack:'zurueck',
   a:'left',
   d:'right',
   w:'jump'
 };
 
 document.addEventListener('keydown',e=>{
-  const a=KEYS[e.key]||(e.keyCode===4?'pause':null);
+  const a=KEYS[e.key]||(e.keyCode===4?'zurueck':null);
   if(a){
     e.preventDefault();
     act(a);
@@ -701,6 +711,7 @@ bindTouch('btn-fire','fire',false);
 loadLevel(1);
 updateHUD();
 loop();
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
 </script>
 </body>
 </html>

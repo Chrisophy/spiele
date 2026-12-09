@@ -1,7 +1,7 @@
-#-*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # Air-Hockey
-# IT('s) Possible 
-# 2026.12.07
+# IT('s) Possible
+# 2026.12.09
 import math
 import random
 import threading
@@ -10,21 +10,21 @@ import time
 EXT_ID = 'airhockey'
 EXT_GUEST = True
 EXT_NAME = 'Air-Hockey'
-EXT_DESCRIPTION = 'Air-Hockey für 2 Spieler: Jeder schiebt seinen Schläger mit dem Finger auf dem Handy, der Fernseher zeigt den Tisch. Wer zuerst die Zieltore schießt, gewinnt. Ohne Mitspieler gibt es einen Computer-Gegner.'
+EXT_DESCRIPTION = 'Air-Hockey für 2 Spieler: Jeder schiebt seinen Schläger mit dem Finger auf dem Handy oder mit den Pfeiltasten der Fernbedienung, der Fernseher zeigt den Tisch. Wer zuerst die Zieltore schießt, gewinnt. Ohne Mitspieler gibt es einen Computer-Gegner.'
 EXT_LINKS = [('Air-Hockey', 'index')]
 EXT_SETTINGS = [
     {'key': 'tore', 'label': 'Tore zum Sieg', 'type': 'number', 'default': 7, 'min': 3, 'max': 15},
     {'key': 'bot_tempo', 'label': 'Stärke des Computer-Gegners (Prozent)', 'type': 'number', 'default': 60, 'min': 30, 'max': 100},
 ]
 
-W = 1000.0
+W = 1200.0
 H = 600.0
 R_PUCK = 30.0
 R_PAD = 52.0
 GY0 = 185.0
 GY1 = 415.0
 POST_R = 14.0
-MAX_V = 1800.0
+MAX_V = 2000.0
 PAD_V = 6000.0
 SCHRITT = 1.0 / 240.0
 TIMEOUT = 20.0
@@ -502,7 +502,7 @@ def register(api):
         if isinstance(siege, dict) and siege:
             top = max(siege.items(), key=lambda kv: kv[1])
             return {'icon': '🏒', 'text': 'Air-Hockey', 'sub': 'Meister: %s (%d Siege)' % top}
-        return {'icon': '🏒', 'text': 'Air-Hockey', 'sub': '2 Spieler · Finger am Handy, Tisch am Fernseher'}
+        return {'icon': '🏒', 'text': 'Air-Hockey', 'sub': '2 Spieler · Finger am Handy oder Fernbedienung, Tisch am Fernseher'}
 
     api.route('index', lambda req: PAGE)
     api.route('zustand', zustand)
@@ -553,7 +553,7 @@ button.b:disabled{opacity:.4}
 </style></head><body>
 <div id="app">
 <div id="kopf"><b>🏒 AIR-HOCKEY</b><div id="stand"></div><button id="mb">☰</button></div>
-<section id="buehne"><canvas id="cv" width="1000" height="600"></canvas></section>
+<section id="buehne"><canvas id="cv" width="1200" height="600"></canvas></section>
 </div>
 <div id="ueber"></div>
 <div id="modal"><div><h2 id="mt"></h2><p id="mp"></p><span id="mbx"></span></div></div>
@@ -561,9 +561,9 @@ button.b:disabled{opacity:.4}
 <script>
 "use strict";
 const $=(s)=>document.querySelector(s);
-const W=1000,H=600,RP=30,RS=52,GY0=185,GY1=415;
+const W=1200,H=600,RP=30,RS=52,GY0=185,GY1=415;
 const FL='#ff7a45',FR='#4da3ff';
-let me=null,snap=null,snapAt=0,mine={x:120,y:300},opp=null,cur=0,mod=null,mi=0,busy=false,toastT=0,sigs={},ori='tv',mat=[1,0,0,1,0,0],cw=1000,ch=600,aktiv=false,lastHits=-1,lastWaende=-1,lastTore=-1,lastStatus='',lastCd=-1,trail=[],schuss=0;
+let me=null,snap=null,snapAt=0,mine={x:120,y:300},opp=null,cur=0,mod=null,mi=0,busy=false,toastT=0,sigs={},ori='tv',mat=[1,0,0,1,0,0],cw=1200,ch=600,aktiv=false,lastHits=-1,lastWaende=-1,lastTore=-1,lastStatus='',lastCd=-1,trail=[],schuss=0;
 try{me=JSON.parse(sessionStorage.getItem('airhockey.me')||'null')}catch(e){}
 const cv=$('#cv'),ctx=cv.getContext('2d');
 async function post(p,b){try{const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return await r.json()}catch(e){return {error:'netz'}}}
@@ -579,7 +579,7 @@ function pieps(h){ton(h?1100:700,.12,0,'square',.07)}
 function fanfare(){[523,659,784,1047,784,1047].forEach((f,i)=>ton(f,.22,i*.14,'triangle',.16))}
 function sitz(){return me?me.sitz:-1}
 function wunschOri(){
-  if(sitz()<0)return 'tv';
+  if(sitz()<0||fern)return 'tv';
   return window.innerHeight>window.innerWidth*1.05?'v':'h'}
 function setzeMatrix(){
   const o=wunschOri(),s=sitz();
@@ -601,9 +601,18 @@ function setMine(x,y){
   const s=sitz();if(s<0)return;
   x=s===0?Math.max(RS,Math.min(W/2-RS,x)):Math.max(W/2+RS,Math.min(W-RS,x));
   y=Math.max(RS,Math.min(H-RS,y));mine={x,y}}
-cv.addEventListener('pointerdown',e=>{if(sitz()<0)return;e.preventDefault();aktiv=true;try{cv.setPointerCapture(e.pointerId)}catch(x){}ziel(e)});
+cv.addEventListener('pointerdown',e=>{if(sitz()<0)return;fern=false;e.preventDefault();aktiv=true;try{cv.setPointerCapture(e.pointerId)}catch(x){}ziel(e)});
 cv.addEventListener('pointermove',e=>{if(sitz()<0)return;if(aktiv||e.pointerType==='mouse'&&e.buttons)ziel(e)});
 const ab=()=>{aktiv=false};
+const EMB=window.parent!==window,PF={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};let kd={},kt=0,kv=0,fern=false;
+function pfeile(){return Object.keys(kd).length>0}
+function schiebe(){
+  const t=performance.now(),dt=Math.min(.05,(t-(kt||t))/1000);kt=t;
+  if(!pfeile()||sitz()<0||!spielt()||mod){kv=0;return}
+  let sx=0,sy=0;for(const k in kd){sx+=PF[k][0];sy+=PF[k][1]}
+  if(!sx&&!sy){kv=0;return}
+  kv=Math.min(1,kv+dt*3.2);const sp=(380+620*kv)*dt,l=Math.hypot(sx,sy),a=inv(sx/l,sy/l),o=inv(0,0);
+  setMine(mine.x+(a[0]-o[0])*sp,mine.y+(a[1]-o[1])*sp)}
 cv.addEventListener('pointerup',ab);cv.addEventListener('pointercancel',ab);
 function spielt(){return snap&&(snap.status==='start'||snap.status==='laeuft'||snap.status==='tor')}
 function pucke(){
@@ -619,7 +628,7 @@ function schlaeger(x,y,farbe,ich){
   ctx.shadowColor=farbe;ctx.shadowBlur=ich?28:16;ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,RS,0,7);ctx.fill();ctx.shadowBlur=0;
   ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=4;ctx.beginPath();ctx.arc(x,y,RS*.55,0,7);ctx.stroke()}
 function zeichne(){
-  setzeMatrix();fit();
+  setzeMatrix();fit();schiebe();
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#0b1e3a';ctx.fillRect(0,0,cw,ch);
   ctx.setTransform(mat[0],mat[1],mat[2],mat[3],mat[4],mat[5]);
   const t=performance.now()/1000;
@@ -666,15 +675,15 @@ function modItems(){const l=[{t:'Weiterspielen',a:modZu}];if(me)l.push({t:'Tisch
 function modDraw(){
   const l=modItems();mi=Math.max(0,Math.min(mi,l.length-1));
   $('#modal').style.display='grid';$('#mt').textContent='Pause';
-  $('#mp').textContent='Schiebe deinen Schläger mit dem Finger und schieße die Scheibe ins Tor des Gegners. Wer zuerst die Zieltore hat, gewinnt.';
+  $('#mp').textContent='Schiebe deinen Schläger mit dem Finger oder den Pfeiltasten und schieße die Scheibe ins Tor des Gegners. Wer zuerst die Zieltore hat, gewinnt.';
   const h=$('#mbx');h.innerHTML='';
   l.forEach((x,i)=>{const b=document.createElement('button');b.className='b'+(i===mi?' f':'');b.textContent=x.t;b.onclick=()=>{mi=i;x.a()};h.appendChild(b)})}
 $('#mb').addEventListener('click',modal);
 async function closeGame(){if(me)await post('verlassen',auth());try{if(window.parent!==window){window.parent.history.back();return}}catch(e){}if(history.length>1)history.back();else location.href='/ui/'}
 async function join(){if(busy)return;busy=true;const name=($('#nm')&&$('#nm').value||'').trim().slice(0,16)||'Spieler';try{localStorage.setItem('airhockey.name',name)}catch(e){}
-  const r=await post('beitreten',{name});busy=false;if(r.error){toast(r.error,4200);return}me=r;try{sessionStorage.setItem('airhockey.me',JSON.stringify(r))}catch(e){}cur=0;opp=null;mine=r.sitz===0?{x:120,y:300}:{x:880,y:300};loop(true)}
+  const r=await post('beitreten',{name});busy=false;if(r.error){toast(r.error,4200);return}me=r;try{sessionStorage.setItem('airhockey.me',JSON.stringify(r))}catch(e){}cur=0;opp=null;mine=r.sitz===0?{x:120,y:300}:{x:W-120,y:300};loop(true)}
 async function leave(){if(me)await post('verlassen',auth());forget()}
-function forget(){me=null;sigs={};cur=0;opp=null;try{sessionStorage.removeItem('airhockey.me')}catch(e){}draw()}
+function forget(){me=null;fern=false;kd={};sigs={};cur=0;opp=null;try{sessionStorage.removeItem('airhockey.me')}catch(e){}draw()}
 async function start(){const r=await post('start',auth());if(r.error==='weg')forget();else if(r.error)toast(r.error,4200);else loop(true)}
 async function computer(){const r=await post('computer',auth());if(r.error&&r.error!=='weg')toast(r.error,3500);loop(true)}
 function ueberBtns(){
@@ -689,7 +698,7 @@ function ueberBtns(){
 function ueberHtml(){
   const s=snap.status,n=snap.namen;
   if(s==='wartet'){
-    let h='<h2>🏒 Air-Hockey</h2><div class="txt">2 Spieler. Finger aufs Handy, Schläger bewegen, Scheibe ins gegnerische Tor schießen. Der Fernseher zeigt den ganzen Tisch.</div>';
+    let h='<h2>🏒 Air-Hockey</h2><div class="txt">2 Spieler. Finger aufs Handy oder Pfeiltasten der Fernbedienung, Schläger bewegen, Scheibe ins gegnerische Tor schießen. Der Fernseher zeigt den ganzen Tisch.</div>';
     h+='<div class="z"><b style="color:#ff7a45">Links</b><span>'+esc(n[0]||'frei')+'</span></div><div class="z"><b style="color:#4da3ff">Rechts</b><span>'+esc(n[1]||'frei')+'</span></div>';
     if(snap.rang&&snap.rang.length)h+='<div class="txt">Meister: '+snap.rang.map(x=>esc(x[0])+' ('+x[1]+')').join(' · ')+'</div>';
     if(me&&snap.frei[1-me.sitz])h+='<div class="txt">Warte auf einen Mitspieler – oder nimm den Computer.</div>';
@@ -699,9 +708,19 @@ function ueberHtml(){
     return h+'<div id="ub"></div>'}
   return ''}
 $('#ueber').addEventListener('click',e=>{const t=e.target.closest('[data-u]');if(!t)return;const b=ueberBtns()[+t.dataset.u];if(!b||b.input||b.dis)return;cur=+t.dataset.u;b.a()});
+function ende(){if(me)post('verlassen',auth());me=null;try{sessionStorage.removeItem('airhockey.me')}catch(e){}}
+function zurueck(){
+  if(!EMB){if(mod)modZu();else modal();return true}
+  if(mod){ende();return false}
+  modal();return true}
+window.msBack=function(){return zurueck()};
+document.addEventListener('keyup',e=>{delete kd[e.key]});
+window.addEventListener('blur',()=>{kd={}});
 document.addEventListener('keydown',e=>{
   const k=e.key,back=k==='Escape'||k==='Backspace'||k==='GoBack'||k==='BrowserBack'||e.keyCode===4;
   const ae=document.activeElement,inp=ae&&ae.tagName==='INPUT';
+  if(!inp&&!mod&&PF[k]&&sitz()>=0&&spielt()){e.preventDefault();fern=true;kd[k]=true;return}
+  if(!inp&&back&&EMB){e.preventDefault();if(!zurueck())window.msClose();return}
   if(inp){if(k==='Enter'){e.preventDefault();ae.blur();join()}else if(k==='Escape'||k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();ae.blur();sigs.ueber=null;draw()}return}
   if(mod){
     if(k==='ArrowDown'||k==='ArrowRight'){e.preventDefault();mi=Math.min(modItems().length-1,mi+1);modDraw()}
@@ -751,12 +770,13 @@ async function loop(einmal){
     if(!r||!r.status){const x=await fetch('zustand');r=await x.json()}
     if(r&&r.status){
       if(snap&&snap.spiel!==r.spiel){opp=null;trail=[]}
-      if(!spielt()&&r.status==='start'&&me){mine=me.sitz===0?{x:120,y:300}:{x:880,y:300}}
+      if(!spielt()&&r.status==='start'&&me){mine=me.sitz===0?{x:120,y:300}:{x:W-120,y:300}}
       ereignisse(r);
       snap=r;snapAt=performance.now()}}catch(e){}
   draw();
   if(!einmal)setTimeout(loop,Math.max(0,(spielt()?35:600)-(performance.now()-t0)))}
 window.AH={state:()=>({me,snap,mine,cur,mod,ori}),post};
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
 requestAnimationFrame(zeichne);
 loop();
 </script></body></html>

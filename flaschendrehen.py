@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Flaschendrehen
 # IT('s) Possible 
-# 2026.11.08
+# 2026.12.09
 """Flaschendrehen Orakel: Eine stylische Flasche als Kompassnadel (180° TV / 360° Mobil)."""
 
 EXT_ID = 'flaschendrehen'
@@ -141,6 +141,15 @@ function spin(){
     document.getElementById('info').textContent = "🎯 Treffer! Du bist dran mit ...!";
   }, 3500);
 }
+document.addEventListener('keydown',e=>{
+  const k=e.key;
+  if(k==='Enter'||k==='Select'||k===' '){e.preventDefault();spin();return}
+  if(k==='ArrowLeft'||k==='ArrowRight'||k==='ArrowUp'||k==='ArrowDown'){
+    e.preventDefault();
+    const r=document.querySelectorAll('input[name="mode"]');
+    r[r[0].checked?1:0].checked=true;
+  }
+});
 </script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Scoutbuzzer
 # IT('s) Possible 
-# 2026.12.06
+# 2026.12.09
 import random
 import threading
 import time
@@ -964,8 +964,11 @@ function act(){
   if(buzzbar()){buzzen();return}
   if(cur.r<2&&aktiv()){antworte(cur.r*2+cur.c);return}
   const b=buttons()[cur.c];if(!b)return;if(b.input){$('#nm').focus();return}if(!b.dis)b.a()}
+const EMB=window.parent!==window;
+window.msBack=function(){if(menuOpen){if(me)post('verlassen',auth());return false}setMenu(true);return true};
 document.addEventListener('keydown',e=>{
   const k=e.key,back=k==='Escape'||k==='Backspace'||k==='GoBack'||k==='BrowserBack'||e.keyCode===4;
+  if(EMB&&back&&!(document.activeElement&&document.activeElement.tagName==='INPUT')){e.preventDefault();if(!window.msBack())window.msClose();return}
   const inp=document.activeElement&&document.activeElement.tagName==='INPUT';
   if(inp){if(k==='Enter'){e.preventDefault();document.activeElement.blur();cur={r:2,c:1};draw();join()}else if(k==='ArrowDown'||k==='ArrowUp'||k==='Escape'){e.preventDefault();document.activeElement.blur();draw()}return}
   if(menuOpen){const ml=menuItems();if(k==='ArrowRight'&&ml[mi]&&ml[mi].r){e.preventDefault();ml[mi].r()}else if(k==='ArrowLeft'&&ml[mi]&&ml[mi].l){e.preventDefault();ml[mi].l()}else if(k==='ArrowDown'||k==='ArrowRight'){e.preventDefault();mi=Math.min(ml.length-1,mi+1);menuDraw()}else if(k==='ArrowUp'||k==='ArrowLeft'){e.preventDefault();mi=Math.max(0,mi-1);menuDraw()}else if(k==='Enter'||k==='Select'||k===' '){e.preventDefault();menuItems()[mi].a()}else if(back){e.preventDefault();setMenu(false)}return}
@@ -1084,4 +1087,5 @@ async function poll(once){
   draw();bar();if(!once)setTimeout(poll,me?600:900)}
 window.BZ={state:()=>({me,st,ich,cur})};
 poll();
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
 </script></body></html>"""

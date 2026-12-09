@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # MovieGotchi
 # IT('s) Possible 
-# 2026.11.08
+# 2026.12.09
 """MovieGotchi: Dein virtuelles Haustier für MovieScout."""
 
 EXT_ID = 'moviegotchi'
@@ -609,11 +609,16 @@ function render(){
     renderShop();
 }
 
+window.msBack=function(){
+    if(el('overlay').classList.contains('show')){el('overlay').classList.remove('show');return true}
+    return false;
+};
 function popup(title,msg,emoji,callback){
     el('dialogTitle').textContent=title;
     el('dialogText').textContent=msg;
     el('dialogEmoji').textContent=emoji;
     el('overlay').classList.add('show');
+    el('dialogOk').focus();
 
     el('dialogOk').onclick=()=>{
         el('overlay').classList.remove('show');
@@ -814,6 +819,8 @@ setInterval(()=>{
     }
 },60000);
 
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
+document.addEventListener('keydown',e=>{if(window.parent!==window&&e.target.tagName!=='INPUT'&&(e.key==='Escape'||e.key==='Backspace'||e.key==='GoBack'||e.key==='BrowserBack'||e.keyCode===4)){e.preventDefault();if(!window.msBack())window.msClose()}});
 })();
 </script>
 </body>

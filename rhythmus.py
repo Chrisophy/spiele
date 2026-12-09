@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Rhythmus-Rock
 # IT('s) Possible 
-# 2026.12.06
+# 2026.12.09
 import random
 import threading
 import time
@@ -481,9 +481,12 @@ function vSet(d){versatz=Math.max(-300,Math.min(300,versatz+d));try{localStorage
 function menuDraw(){const l=menuItems();mi=Math.min(mi,l.length-1);const h=$('#menubtn');h.innerHTML='';l.forEach((x,i)=>{const b=document.createElement('div');b.className='z'+(i===mi?' f':'');b.textContent=x.t;b.onclick=()=>{mi=i;(x.a||x.r||(()=>{}))()};h.appendChild(b)})}
 async function closeGame(){if(me)await post('verlassen',auth());try{if(window.parent!==window){window.parent.history.back();return}}catch(e){}if(history.length>1)history.back();else location.href='/ui/'}
 function laeuft(){return !!(st&&['start','laeuft'].includes(st.status)&&me)}
+const EMB=window.parent!==window;
+window.msBack=function(){if(menuOpen){if(me)post('verlassen',auth());return false}setMenu(true);return true};
 document.addEventListener('keydown',e=>{
   entsperren();
   const k=e.key,back=k==='Escape'||k==='Backspace'||k==='GoBack'||k==='BrowserBack'||e.keyCode===4;
+  if(EMB&&back&&!(document.activeElement&&document.activeElement.tagName==='INPUT')){e.preventDefault();if(!window.msBack())window.msClose();return}
   const inp=document.activeElement&&document.activeElement.tagName==='INPUT';
   if(inp){if(k==='Enter'){e.preventDefault();document.activeElement.blur();fi=1;draw();join()}else if(k==='ArrowDown'||k==='ArrowUp'||k==='Escape'){e.preventDefault();document.activeElement.blur();draw()}return}
   if(menuOpen){const l=menuItems();if(k==='ArrowDown'){e.preventDefault();mi=Math.min(l.length-1,mi+1);menuDraw()}else if(k==='ArrowUp'){e.preventDefault();mi=Math.max(0,mi-1);menuDraw()}else if(k==='ArrowLeft'){e.preventDefault();l[mi].l&&l[mi].l()}else if(k==='ArrowRight'){e.preventDefault();l[mi].r&&l[mi].r()}else if(k==='Enter'||k==='Select'||k===' '){e.preventDefault();(l[mi].a||l[mi].r||(()=>{}))()}else if(back){e.preventDefault();setMenu(false)}return}
@@ -575,4 +578,5 @@ window.RH={state:()=>({me,st,ps,off,n:chart.length,musikAn,ac:ac?ac.state:null,a
   auto:(an)=>{clearInterval(testAuto);if(an)testAuto=setInterval(()=>{if(!st||st.status!=='laeuft')return;const t=liedT();for(let i=ni;i<chart.length;i++){const n=chart[i];if(n.t>t+.03)break;if(n.state===0&&Math.abs(n.t-t)<=.012)druck(n.l)}},4)}};
 requestAnimationFrame(schleife);
 poll();
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
 </script></body></html>"""

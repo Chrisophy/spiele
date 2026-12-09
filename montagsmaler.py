@@ -1,7 +1,7 @@
-#-*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # Montagsmaler
 # IT('s) Possible 
-# 2026.12.07
+# 2026.12.09
 import random
 import threading
 import time
@@ -723,8 +723,11 @@ function ueberHtml(){
     return h+'<div id="ub"></div>'}
   return ''}
 $('#ueber').addEventListener('click',e=>{const t=e.target.closest('[data-u]');if(!t)return;const b=ueberBtns()[+t.dataset.u];if(!b||b.input||b.dis)return;cur=+t.dataset.u;b.a()});
+const EMB=window.parent!==window;
+window.msBack=function(){if(mod){if(me)post('verlassen',auth());return false}modal('menu');return true};
 document.addEventListener('keydown',e=>{
   const k=e.key,back=k==='Escape'||k==='Backspace'||k==='GoBack'||k==='BrowserBack'||e.keyCode===4;
+  if(EMB&&back&&!(document.activeElement&&document.activeElement.tagName==='INPUT')){e.preventDefault();if(!window.msBack())window.msClose();return}
   const ae=document.activeElement,inp=ae&&ae.tagName==='INPUT';
   if(inp){
     if(k==='Enter'){e.preventDefault();if(ae.id==='rt')rate();else{ae.blur();join()}}
@@ -818,5 +821,6 @@ async function poll(once){
   draw();if(!once)setTimeout(poll,st&&st.status==='malen'?(istMaler()?600:350):800)}
 window.MM={state:()=>({me,st,lokal,werk,cur,mod,needSync}),post};
 poll();
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
 </script></body></html>
 """

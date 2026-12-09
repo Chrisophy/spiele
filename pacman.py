@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Pac-Man
 # IT('s) Possible 
-# 2026.11.08
+# 2026.12.09
 """Pac-Man: 20 abwechslungsreiche Level, Tunnel mit Wrap-around, vier+ Geister mit eigener Taktik."""
 
 EXT_ID = 'pacman'
@@ -253,9 +253,17 @@ function pause(){if(!G)return;if(G.phase==='play'||G.phase==='ready'){G.pp=G.pha
 $('bp').onclick=pause;
 // ---------- Eingabe
 function setWant(d){if(d>=0)G&&(G.want=DIRS[d])}
+const EMB=window.parent!==window;
+function navMenu(d){const mx=allOn?20:unlocked,st=[-5,-1,5,1][d];let n=sel+st;if(d===0&&n<1)n=sel;if(d===2&&n>mx)n=sel;n=Math.max(1,Math.min(mx,n));if(n!==sel){sel=n;buildMenu()}}
+function zurueck(){
+  if($('ov').style.display!=='none'){if(ovMode==='over'){menu();return true}return false}
+  if(G&&G.phase==='pause'){menu();return true}
+  pause();return true}
+window.msBack=zurueck;
 addEventListener('keydown',e=>{const k=e.key;let d=-1;
+ if(EMB&&(k==='Escape'||k==='Backspace'||k==='GoBack'||k==='BrowserBack'||e.keyCode===4)){e.preventDefault();if(!zurueck())window.msClose();return}
  if(k==='ArrowUp'||k==='w'||k==='W')d=0;else if(k==='ArrowLeft'||k==='a'||k==='A')d=1;else if(k==='ArrowDown'||k==='s'||k==='S')d=2;else if(k==='ArrowRight'||k==='d'||k==='D')d=3;
- if(d>=0){e.preventDefault();setWant(d);return}
+ if(d>=0){e.preventDefault();if($('ov').style.display!=='none'){if(ovMode==='menu')navMenu(d)}else setWant(d);return}
  if(k==='p'||k==='P'||k==='Escape'){e.preventDefault();pause();return}
  if(k==='Enter'||k===' '){e.preventDefault();if($('ov').style.display!=='none')$('gb').click();else pause()}});
 document.querySelectorAll('#pad button').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();setWant(+b.dataset.d)}));
@@ -269,5 +277,6 @@ function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(G&&$('ov').st
 window.PM={W,H,CFG,mkMaze,mkPellets,get G(){return G},newGame,update,startLevel,menu};
 newGame(1);G.phase='menu';menu();fit();requestAnimationFrame(loop);
 })();
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
 </script></body></html>
 """

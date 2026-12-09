@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Alchemie-Duell
 # IT('s) Possible 
-# 2026.12.06
+# 2026.12.09
 import random
 import threading
 import time
@@ -728,8 +728,11 @@ function toggleMarkt(i){
   const k=sel.indexOf(i);
   if(k>=0)sel.splice(k,1);else{if(sel.length>=2)sel.shift();sel.push(i)}
   sigs.markt=sigs.tasten=null;draw()}
+const EMB=window.parent!==window;
+window.msBack=function(){if(mod){if(me)post('verlassen',auth());return false}modal('menu');return true};
 document.addEventListener('keydown',e=>{
   const k=e.key,back=k==='Escape'||k==='Backspace'||k==='GoBack'||k==='BrowserBack'||e.keyCode===4;
+  if(EMB&&back&&!(document.activeElement&&document.activeElement.tagName==='INPUT')){e.preventDefault();if(!window.msBack())window.msClose();return}
   const inp=document.activeElement&&document.activeElement.tagName==='INPUT';
   if(inp){if(k==='Enter'){e.preventDefault();document.activeElement.blur();join()}else if(k==='ArrowDown'||k==='ArrowUp'||k==='Escape'){e.preventDefault();document.activeElement.blur();sigs.tasten=null;draw()}return}
   if(mod){
@@ -846,5 +849,6 @@ async function poll(once){
   draw();if(!once)setTimeout(poll,me?600:900)}
 window.AL={state:()=>({me,st,sel,cur,mod})};
 poll();
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
 </script></body></html>
 """

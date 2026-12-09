@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Weltraumtunnel 
 # IT('s) Possible 
-# 2026.11.08
+# 2026.12.09
 """Weltraumtunnel: Atari-Arcade mit zerstörbaren Balken und Gegnern."""
 
 EXT_ID = 'weltraumtunnel'
@@ -659,14 +659,25 @@ const KEYS={
   Enter:'fire',
   ' ':'fire',
   Select:'fire',
-  Escape:'pause',
-  Backspace:'pause',
-  GoBack:'pause',
-  BrowserBack:'pause',
+  Escape:'zurueck',
+  Backspace:'zurueck',
+  GoBack:'zurueck',
+  BrowserBack:'zurueck',
   p:'pause'
 };
 
+const EMB=window.parent!==window;
+function zurueck(){
+  if(gameState==='play'&&!paused){paused=true;showMsg('PAUSE','Spiel pausiert<small>OK = weiter · Zurück = Beenden</small>');return true}
+  return false}
+window.msBack=zurueck;
 function act(k,isDown){
+  if(k==='zurueck'){
+    if(!isDown)return;
+    if(!EMB){act('pause',true);return}
+    if(!zurueck())window.msClose();
+    return;
+  }
   if(k==='pause'&&isDown){
     if(gameState==='over'){
       resetGame();
@@ -709,7 +720,7 @@ function act(k,isDown){
 }
 
 document.addEventListener('keydown',e=>{
-  const a=KEYS[e.key]||(e.keyCode===4?'pause':null);
+  const a=KEYS[e.key]||(e.keyCode===4?'zurueck':null);
   if(a){
     e.preventDefault();
     act(a,true);
@@ -734,6 +745,7 @@ window.addEventListener('blur',()=>{
 
 resetGame();
 loop();
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
 </script>
 </body>
 </html>

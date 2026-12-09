@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Fun Gadgets
 # IT('s) Possible 
-# 2026.11.08
+# 2026.12.09
 """Fun Gadgets Suite: Interaktive Couch-Tools, Snack-Picker, B-Movie-Generator und Orakel."""
 
 EXT_ID = 'fun_gadgets'
@@ -503,20 +503,28 @@ function run(key){
   document.getElementById('resTitle').textContent=d.title;
   document.getElementById('resText').textContent=pick;
   document.getElementById('resBox').classList.remove('hidden');
+  const cl=document.querySelector('#resBox .close');if(cl)cl.focus();
 }
 
 function hideRes(){
   document.getElementById('resBox').classList.add('hidden');
+  const c=document.querySelector('.card');if(c)c.focus();
 }
+window.msBack=function(){
+  if(!document.getElementById('resBox').classList.contains('hidden')){hideRes();return true}
+  return false;
+};
 
 document.querySelectorAll('.card').forEach(card=>{
   card.addEventListener('keydown',event=>{
-    if(event.key==='Enter'||event.key===' '){
+    if(event.key==='Enter'||event.key==='Select'||event.key===' '){
       event.preventDefault();
       card.click();
     }
   });
 });
+(function(){var s=function(t){try{parent.postMessage({type:t},'*')}catch(e){}};addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ms-back'){s('ms-back-ack');var r=false;try{r=window.msBack&&window.msBack()}catch(x){}if(!r)s('ms-close')}});window.msClose=function(){s('ms-close')};s('ms-back-ready')})();
+document.addEventListener('keydown',e=>{if(window.parent!==window&&(e.key==='Escape'||e.key==='Backspace'||e.key==='GoBack'||e.key==='BrowserBack'||e.keyCode===4)){e.preventDefault();if(!window.msBack())window.msClose()}});
 </script>
 </body>
 </html>"""
