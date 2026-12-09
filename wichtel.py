@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Wichtel-Rettung
 # IT('s) Possible
-# 2026.11.20
+# 2026.12.10
 
 EXT_ID = 'wichtel'
 EXT_NAME = 'Wichtel-Rettung'
@@ -237,6 +237,24 @@ function doApply(w,s){if(!w||w.st==='dead'||w.st==='gone'||w.st==='exit')return 
 function spawn(){ws.push({id:spawned,hat:spawned%5,x:L.E[0],y:L.E[1],dir:1,st:'fall',fd:0,climber:false,floater:false,floating:false,t:0,nw:0,n:0});spawned++}
 function lose(w){w.st='dead';lost++;chat(w,WL,.5);for(let i=0;i<7;i++)ptc.push({x:w.x,y:Math.min(H-3,w.y-4),vx:(Math.random()-.5)*1.6,vy:-Math.random()*1.4-.4,l:16,c:i%2?'#ffe27a':'#fff'});SFX.lose()}
 function slope(w){if(sol(w.x,w.y+1))return true;for(let j=1;j<=3;j++)if(sol(w.x,w.y+1+j)){w.y+=j;return true}return false}
+function flySim(fx,fy,vx,vy){
+ for(let i=0;i<300;i++){
+  vy=Math.min(5,vy+.13);let nx=fx+vx;if(!colFree(Math.round(nx),Math.round(fy))){vx=-vx*.5;nx=fx}
+  fx=nx;const xi=Math.round(nx);let ny=fy+vy;
+  if(vy<0){if(sol(xi,Math.round(ny)-8)){vy=0;ny=fy}}
+  else{const y0=Math.round(fy),y1=Math.round(ny);for(let yy=y0+1;yy<=y1+1;yy++){if(sol(xi,yy))return{x:xi,y:yy-1,vx:vx}}}
+  fy=ny;if(fy>=H+8)return null}
+ return null}
+function planJump(w){
+ const d=w.dir,fx=w.x,fy=w.y-1;let best=null,bs=-1e9;
+ for(const vy of [-3.8,-4.2,-4.6])for(const sp of [1.5,1,2,.5,2.5]){
+  const r=flySim(fx,fy,d*sp,vy);if(!r)continue;
+  if(r.y>=H-4||!sol(r.x-4,r.y+1)||!sol(r.x+4,r.y+1))continue;
+  const fw=(r.x-fx)*d;if(fw<10||r.vx*d<=.3)continue;
+  if(r.y>fy+40)continue;
+  const sc=fw-(sp===1.5&&vy===-3.8?0:3);
+  if(sc>bs){bs=sc;best=[d*sp,vy]}}
+ return best||[d*1.5,-3.8]}
 function goFall(w){w.st='fall';w.fd=0;w.floating=false}
 function walkStep(w){const nx=w.x+w.dir;
  for(const b of ws){if((b.st==='build'||b.st==='bash'||b.st==='mine')&&b.dir===w.dir&&(b.x-w.x)*w.dir>0&&Math.abs(b.x-nx)<=3&&Math.abs(b.y-w.y)<=8)return}
@@ -249,7 +267,7 @@ function act(w){
  if((w.st==='walk'||w.st==='fall'||w.st==='fly')&&Math.abs(w.x-L.X[0])<=3&&Math.abs(w.y-L.X[1])<=4){w.st='exit';w.t=0;return}
  if(w.st==='walk'||w.st==='fall'){
   if(L.P&&(w.pc||0)<=tick)for(const p of L.P){if(Math.abs(w.x-p[0])<=2&&Math.abs(w.y-p[1])<=5){w.x=p[2];w.y=p[3];w.pc=tick+20;w.fd=0;pburst(p[0],p[1]);pburst(p[2],p[3]);SFX.port();chat(w,WP,.5);if(!sol(w.x,w.y+1))goFall(w);return}}
-  for(const t of tramps){if(t.cd<=tick&&Math.abs(w.x-t.x)<=5&&w.y>=t.y-3&&w.y<=t.y+1){t.cd=tick+14;w.st='fly';w.fx=w.x;w.fy=w.y-1;w.vx=w.dir*1.5;w.vy=-3.8;w.fd=0;w.floating=false;SFX.boing();chat(w,WJ,.7);return}}}
+  for(const t of tramps){if(t.cd<=tick&&Math.abs(w.x-t.x)<=6&&w.y>=t.y-4&&w.y<=t.y+2){t.cd=tick+10;const j=planJump(w);w.st='fly';w.fx=w.x;w.fy=w.y-1;w.vx=j[0];w.vy=j[1];w.fd=0;w.floating=false;SFX.boing();chat(w,WJ,.7);return}}}
  w.t++;const d=w.dir;
  switch(w.st){
  case 'fall':{const sp=w.floating?1:2;for(let i=0;i<sp;i++){
@@ -325,7 +343,8 @@ function showOv(title,msg,items,extra,focusIdx){mode=mode==='play'||mode==='paus
  ov.style.display='flex';zone='menu';mbs=[...ov.querySelectorAll('.mb')];focusMb(focusIdx||0)}
 function ui(){if(AC&&AC.state==='suspended')try{AC.resume()}catch(e){}}
 function stars(n){const s=prog[n]||0;return '★'.repeat(s)+'☆'.repeat(3-s)}
-function nextSp(){return speed===1?2:speed===2?3:speed===3?.5:1}
+const SPD=[1,.3,.5,2,3];
+function nextSp(){return SPD[(SPD.indexOf(speed)+1)%SPD.length]}
 function unlocked(n){return allOn||n===0||(prog[n-1]||0)>0||(n>1&&(prog[n-2]||0)>0)}
 function mainMenu(){mode='main';L=null;bar.innerHTML='';btns=[];$('#ht').textContent='Wichtel-Rettung';$('#hs').textContent='';const g=el('div','grid');let first=0,fi=0;
  for(let i=0;i<LV.length;i++){if(unlocked(i)){const b=el('button','mb');b.innerHTML=(i+1)+'<small>'+stars(i)+'</small>';b.onclick=()=>{ui();loadLevel(i)};g.append(b);if((prog[i]||0)===0&&!first){first=1;fi=g.children.length-1}}else{const d=el('div','lock');d.textContent='🔒 '+(i+1);g.append(d)}}
@@ -354,10 +373,10 @@ const bar=$('#bar');
 function mkBar(){bar.innerHTML='';btns=[];
  for(const s of ORDER){if(!L.sk[s])continue;const b=el('button');b.dataset.s=s;b.innerHTML='<i>'+SKN[s][0]+'</i><b>'+SKN[s][1]+'</b><u></u>';b.onclick=()=>{ui();sel=s;zone='field';updBar()};bar.append(b);btns.push({b,f:()=>{sel=s;zone='field';updBar()}})}
  const sp=el('span','sep');bar.append(sp);
- const ctl=[['⏸','Pause',()=>{if(!over)pauseMenu()}],['⏩','Tempo',()=>{speed=nextSp();updBar();say('Tempo ×'+speed)}],['🏁','Ende',()=>{if(!over&&L){if(saved>=L.need)endLv(true);else say('Noch nicht genug gerettet: Ziel '+L.need)}}],['🔄','Neu',()=>loadLevel(lv)],['☰','Menü',mainMenu]];
- for(const c of ctl){const b=el('button');b.innerHTML='<i>'+c[0]+'</i><b>'+c[1]+'</b>';b.onclick=()=>{ui();c[2]()};bar.append(b);btns.push({b,f:c[2],ctl:1})}
+ const ctl=[['⏸','Pause',()=>{if(!over)pauseMenu()}],['⏩','Tempo',()=>{speed=nextSp();updBar();say('Tempo ×'+speed+(speed<1?' (langsam)':''))}],['🏁','Ende',()=>{if(!over&&L){if(saved>=L.need)endLv(true);else say('Noch nicht genug gerettet: Ziel '+L.need)}}],['🔄','Neu',()=>loadLevel(lv)],['☰','Menü',mainMenu]];
+ for(const c of ctl){const b=el('button');if(c[1]==='Tempo')b.id='tempoB';b.innerHTML='<i>'+c[0]+'</i><b>'+c[1]+'</b>';b.onclick=()=>{ui();c[2]()};bar.append(b);btns.push({b,f:c[2],ctl:1})}
  barIdx=Math.max(0,btns.findIndex(x=>x.b.dataset.s===sel));updBar();fit()}
-function updBar(){for(const x of btns){const s=x.b.dataset.s;if(s){x.b.classList.toggle('sel',s===sel);x.b.classList.toggle('off',!(cnt[s]>0));x.b.querySelector('u').textContent=cnt[s]||0}x.b.classList.remove('f')}
+function updBar(){const tb=$('#tempoB');if(tb)tb.querySelector('b').textContent='Tempo ×'+speed;for(const x of btns){const s=x.b.dataset.s;if(s){x.b.classList.toggle('sel',s===sel);x.b.classList.toggle('off',!(cnt[s]>0));x.b.querySelector('u').textContent=cnt[s]||0}x.b.classList.remove('f')}
  if(zone==='bar'&&btns[barIdx])btns[barIdx].b.classList.add('f')}
 function pick(px_,py_,r,s){let best=null,bs=1e9;for(const w of ws){if(w.st==='dead'||w.st==='gone'||w.st==='exit')continue;const dx=w.x-px_,dy=(w.y-5)-py_,d=dx*dx+dy*dy;if(d>r*r)continue;const sc=d+((canApply(w,s)&&(w.st==='block'||cnt[s]>0))?0:1000);if(sc<bs){bs=sc;best=w}}return best}
 function applyAt(x,y,r){if(!L||over||zone==='menu')return;if(TOOLS[sel]){useTool(sel,x,y);return}const w=pick(x,y,r,sel);if(w&&doApply(w,sel)){SFX.ok();return}SFX.no()}
@@ -389,7 +408,7 @@ addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey)return;const k=
   else if(/^[0-9]$/.test(k)){const av=ORDER.filter(s=>L&&L.sk[s]),ix=k==='0'?9:+k-1;if(av[ix]){sel=av[ix];updBar()}}
   else if(k==='PageDown'||k==='ChannelDown'||k==='MediaTrackNext'||k===']'){cycle(1)}
   else if(k==='PageUp'||k==='ChannelUp'||k==='MediaTrackPrevious'||k==='['){cycle(-1)}
-  else if(k==='f'||k==='MediaFastForward'){speed=nextSp();say('Tempo ×'+speed)}
+  else if(k==='f'||k==='MediaFastForward'){speed=nextSp();updBar();say('Tempo ×'+speed+(speed<1?' (langsam)':''))}
   else if(k==='r'){if(L)loadLevel(lv)}
   else used=false}
  if(used){e.preventDefault();e.stopPropagation()}},true);
